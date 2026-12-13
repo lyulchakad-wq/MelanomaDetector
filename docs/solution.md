@@ -39,27 +39,46 @@ time. Instead we use the existing, openly licensed (Apache-2.0) model
 * **Training data:** the Kaggle
   [Skin Cancer Dataset](https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset)
   (images labelled *benign* / *malignant*).
-* **Input:** 224 × 224 RGB image, pixel values scaled to [0, 1].
+* **Input:** 224 × 224 RGB image. The model card says pixels are scaled to
+  [0, 1], but our measurements show ImageNet normalisation is correct (see below).
 * **Output:** one number, P(melanoma) ∈ [0, 1].
 
 ### Using the model correctly
 
 The most common mistake when reusing a pre-trained model is feeding it data
-prepared differently from its training data. `src/model.py` reproduces the
-preprocessing from the model card exactly:
+prepared differently from its training data. The model card documents
+preprocessing as "RGB, resize to 224 × 224, divide by 255". When we used
+exactly that, the app gave poor results, even on the model's own training
+images.
 
-1. convert to RGB (3 channels),
-2. resize to 224 × 224 with nearest-neighbour interpolation (the default of
-   `keras.utils.load_img`, used in the model card),
-3. divide by 255.
+**Investigation (`src/diagnose.py`).** The script checks the model and then
+runs 80 dataset images through 8 preprocessing variants:
 
-No ImageNet mean/std normalisation is applied, because the model card does
-not use it. All entry points (web app, CLI, evaluation) go through the same
-function, so they always agree.
+* The model has **no built-in rescaling layer**: the first layer after the
+  input is `Conv2D`. The output is a single sigmoid. So scaling must be done
+  outside the model, and it matters.
+* Results:
 
-The model file is downloaded once with `huggingface_hub.hf_hub_download` and
-cached locally; it is loaded with `compile=False` because we only run
-inference.
+| Pixel scaling | ROC-AUC | Accuracy @ 0.5 | mean P, benign | mean P, malignant |
+|---------------|---------|----------------|----------------|-------------------|
+| **ImageNet mean/std** | **0.987** | **0.912** | 0.147 | 0.800 |
+| [-1, 1] (MobileNetV2 default) | 0.987 | 0.762 | 0.064 | 0.613 |
+| [0, 1] (model card) | 0.975 | 0.625 | 0.043 | 0.445 |
+| [0, 255] | 0.640 | 0.638 | 0.434 | 0.499 |
+
+**Conclusion.** With any sensible scaling the model ranks images well
+(AUC ≈ 0.98). With the model card's ÷255, however, malignant images average
+only P = 0.45, so most melanomas fall below the 0.5 threshold and are
+missed, which is the worst error for this business case. ImageNet
+normalisation, `(pixels/255 − mean) / std`, gives the best AUC and puts the
+0.5 threshold in the right place. It is now the default in `src/config.py`
+(`PIXEL_SCALING = "imagenet"`).
+
+All entry points (web app, CLI, evaluation, Colab notebook) go through the
+same preprocessing function, so they always agree. The model file is
+downloaded once with `huggingface_hub.hf_hub_download`, cached in
+`~/.cache/huggingface/hub/`, and loaded with `compile=False` because we only
+run inference.
 
 ## 3. Architecture of the solution
 
@@ -101,8 +120,8 @@ A medical disclaimer is always shown.
 
 ## 5. Evaluation
 
-`python -m src.evaluate` runs the model on the native dataset (test split by
-default) and writes to `reports/`:
+`python -m src.evaluate --split all` runs the model on the native dataset (it
+has no separate test split) and writes to `reports/`:
 
 * `metrics.json` - accuracy, precision, **sensitivity (recall)**,
   specificity, F1, ROC-AUC, confusion matrix;
@@ -113,7 +132,7 @@ default) and writes to `reports/`:
 
 Fill in your own numbers after running the script:
 
-| Metric (test split, threshold 0.5) | Value |
+| Metric (all 270 images, threshold 0.5) | Value |
 |------------------------------------|-------|
 | Accuracy                           | _run evaluate_ |
 | Sensitivity (recall, malignant)    | _run evaluate_ |
@@ -128,10 +147,12 @@ project.
 
 * **Not clinically validated.** No regulatory approval; must not be used for
   diagnosis.
-* **Single, small dataset.** Performance on photos from other cameras,
+* **Small, unbalanced dataset.** 270 images (30 benign / 240 malignant), no
+  test split. Accuracy alone is misleading.
+* **Single dataset.** Performance on photos from other cameras,
   lighting conditions or skin tones is unknown and probably lower.
-* **Possible data leakage.** If the Kaggle test images were seen during
-  training, the scores are optimistic. Testing on an independent dataset
+* **Data leakage.** The dataset has no held-out split, and the model was most
+  likely trained on the same images, so the scores are optimistic. Testing on an independent dataset
   (e.g. ISIC archive) would be the next step.
 * **Binary only.** The model does not recognise other skin cancers (basal
   cell carcinoma, squamous cell carcinoma) as separate classes.

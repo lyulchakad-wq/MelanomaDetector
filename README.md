@@ -54,7 +54,7 @@ The full solution description is in [`docs/solution.md`](docs/solution.md).
 ## How it works
 
 ```
-photo ─► RGB ─► resize 224×224 ─► /255 ─► MobileNetV2 (Melanoma-003) ─► P(melanoma)
+photo ─► RGB ─► resize 224×224 ─► ImageNet normalisation ─► MobileNetV2 (Melanoma-003) ─► P(melanoma)
                                                                           │
                                                        threshold (default 0.5)
                                                                           ▼
@@ -63,7 +63,9 @@ photo ─► RGB ─► resize 224×224 ─► /255 ─► MobileNetV2 (Melanoma
 
 1. The model file `Melanoma-003.keras` is downloaded from the Hugging Face
    Hub on the first run and cached locally.
-2. Each image is preprocessed exactly as described on the model card.
+2. Each image is preprocessed with ImageNet mean/std normalisation. The model
+   card says "divide by 255", but our diagnostic (`src/diagnose.py`) showed
+   that setting misses most melanomas. See [Results](#results).
 3. The model returns one probability. The threshold turns it into a class.
 
 ## Project structure
@@ -179,8 +181,9 @@ benign_1.jpg                                    0.041  Benign (not melanoma)
 ### 3. Evaluation on the native dataset
 
 ```bash
-# downloads the Kaggle dataset automatically (cached after the first run)
-python -m src.evaluate
+# downloads the Kaggle dataset automatically (cached after the first run);
+# the dataset has no test split, so evaluate all images
+python -m src.evaluate --split all
 
 # quick check on 200 random images
 python -m src.evaluate --limit 200
@@ -250,7 +253,15 @@ the model or the dataset, so they run in seconds.
 
 **Skin Cancer Dataset** by shashanks1202 on Kaggle:
 <https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset>.
-It contains images in two classes: *benign* and *malignant*.
+It contains **270 images**: 30 *benign* and 240 *malignant*, with **no
+train/test split**. Two consequences:
+
+- The classes are very unbalanced. A model that always answers "melanoma"
+  would already reach 89% accuracy, so judge the model by sensitivity,
+  specificity and ROC-AUC.
+- The model was most likely trained on these same images. Scores on this
+  dataset are therefore optimistic, and the ~99% on the model card is
+  probably training accuracy. Use `--split all` for evaluation.
 
 `src/data.py` does not assume one fixed folder layout. It reads the class
 from folder names containing `benign` / `malignant` and the split from
@@ -274,7 +285,7 @@ If it asks for authentication:
 | Hub id | `lizardwine/Melanoma-003` |
 | File | `Melanoma-003.keras` (Keras 3 / TensorFlow) |
 | Base | MobileNetV2 (`google/mobilenet_v2_1.0_224`), transfer learning |
-| Input | 224 × 224 × 3, values in [0, 1] |
+| Input | 224 × 224 × 3, ImageNet-normalised (found by `src.diagnose`; the model card's ÷255 is wrong) |
 | Output | sigmoid, P(melanoma); 0 = benign, 1 = malignant |
 | Training | 50 epochs on the head + 5 epochs fine-tuning, Adam, lr 1e-5 |
 | Reported accuracy | ~99 % (model card; no other metrics given) |
@@ -283,9 +294,24 @@ If it asks for authentication:
 
 ## Results
 
+### Preprocessing check (`python -m src.diagnose`, 80 images)
+
+| Pixel scaling | ROC-AUC | Accuracy @ 0.5 | mean P(melanoma), benign | mean P(melanoma), malignant |
+|---------------|---------|----------------|--------------------------|-----------------------------|
+| **ImageNet mean/std (used)** | **0.987** | **0.912** | 0.147 | 0.800 |
+| [-1, 1] | 0.987 | 0.762 | 0.064 | 0.613 |
+| [0, 1] (model card) | 0.975 | 0.625 | 0.043 | 0.445 |
+| [0, 255] | 0.640 | 0.638 | 0.434 | 0.499 |
+
+**Finding:** the model ranks images well with any sensible scaling, but with
+the model card's ÷255 most melanomas score below 0.5 and are missed.
+ImageNet normalisation fixes the threshold placement.
+
+### Full evaluation (`python -m src.evaluate --split all`)
+
 After running `python -m src.evaluate`, copy your numbers here:
 
-| Metric (test split, threshold 0.5) | Value |
+| Metric (all 270 images, threshold 0.5) | Value |
 |------------------------------------|-------|
 | Accuracy | … |
 | Sensitivity (recall, malignant) | … |
