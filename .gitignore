@@ -7,13 +7,13 @@ venv/
 .gradio/
 flagged/
 
-# Data and generated reports are not committed
+# Данные и сгенерированные отчёты
 data/
 reports/*
 !reports/.gitkeep
 *.keras
 *.h5
 
-# Kaggle credentials - never commit
+# Учётные данные Kaggle и переменные окружения
 kaggle.json
 .env

@@ -1,17 +1,17 @@
-# Deep learning runtime (the model is a Keras 3 / TensorFlow .keras file)
+# Выполнение модели в формате .keras (Keras 3 и TensorFlow)
 tensorflow>=2.16,<2.20
 keras>=3.0
 
-# Download the pre-trained model from the Hugging Face Hub
+# Скачивание предобученной модели с Hugging Face Hub
 huggingface_hub>=0.23
 
-# Web prototype
+# Веб-прототип
 gradio>=4.36
 
-# Download the native Kaggle dataset
+# Скачивание набора данных с Kaggle
 kagglehub>=0.2.5
 
-# Data handling, metrics and plots
+# Обработка данных, расчёт метрик и построение графиков
 numpy>=1.26,<2.2
 pandas>=2.0
 pillow>=10.0
@@ -19,5 +19,5 @@ scikit-learn>=1.3
 matplotlib>=3.8
 tqdm>=4.66
 
-# Tests
+# Тесты
 pytest>=8.0

@@ -1,12 +1,11 @@
 """
-Access to the model's native dataset (Kaggle "Skin Cancer Dataset").
+Работа с набором данных Skin Cancer Dataset с Kaggle.
 
-The dataset is a folder tree of images grouped into "benign" and
-"malignant" classes (possibly inside train/ and test/ sub-folders).
-Instead of hard-coding one exact layout, we walk the whole tree and infer:
-  * the label  - from a folder name containing "benign" / "malignant",
-  * the split  - from a folder name "train", "test", "val"/"valid".
-This keeps the code working even if the Kaggle author re-organises folders.
+Изображения сгруппированы по классам в папках "benign" и "malignant",
+которые могут находиться внутри train/, test/ или других папок.
+При обходе дерева папок класс определяется по словам "benign" и "malignant",
+а выборка — по именам "train", "test", "val" и "valid". Это позволяет
+обрабатывать разные структуры папок.
 """
 
 from __future__ import annotations
@@ -22,26 +21,26 @@ from src import config
 @dataclass
 class Sample:
     path: Path
-    label: int   # 1 = malignant, 0 = benign
-    split: str   # "train", "test", "val" or "unknown"
+    label: int   # 1 — меланома, 0 — доброкачественное образование
+    split: str   # "train", "test", "val" или "unknown"
 
 
 def download_dataset() -> Path:
     """
-    Download the dataset with `kagglehub` and return the local folder.
+    Скачивает набор данных через `kagglehub` и возвращает путь к локальной папке.
 
-    The files are cached in ~/.cache/kagglehub, so the download happens once.
-    If Kaggle asks for authentication, see the README ("Dataset" section).
+    Файлы сохраняются в кэше ~/.cache/kagglehub. Если Kaggle запрашивает
+    учётные данные, см. раздел «Набор данных» в README.
     """
-    import kagglehub  # lazy import: only needed when downloading
+    import kagglehub  # Импорт нужен только при скачивании.
 
     path = kagglehub.dataset_download(config.KAGGLE_DATASET_ID)
     return Path(path)
 
 
 def _label_from_parts(parts: tuple[str, ...]) -> int | None:
-    """Return 1/0 if any folder in the path names a class, else None."""
-    # Look from the deepest folder upwards: the closest folder wins.
+    """Возвращает 1 или 0, если в пути указан класс, иначе None."""
+    # Сначала проверяем ближайшую к файлу папку, затем родительские.
     for part in reversed(parts):
         name = part.lower()
         if any(k in name for k in config.MALIGNANT_KEYWORDS):
@@ -52,7 +51,7 @@ def _label_from_parts(parts: tuple[str, ...]) -> int | None:
 
 
 def _split_from_parts(parts: tuple[str, ...]) -> str:
-    """Return the data split encoded in the folder names, if any."""
+    """Определяет выборку по именам папок, если она указана."""
     for part in parts:
         name = part.lower()
         if name in ("train", "training"):
@@ -66,17 +65,16 @@ def _split_from_parts(parts: tuple[str, ...]) -> str:
 
 def scan_dataset(root: Path) -> pd.DataFrame:
     """
-    Walk `root` recursively and build a table of all labelled images.
+    Рекурсивно обходит `root` и возвращает таблицу со столбцами path, label и split.
 
-    Returns a DataFrame with columns: path, label, split.
-    Images whose class cannot be inferred from the path are skipped.
+    Изображения, класс которых невозможно определить по пути, пропускаются.
     """
     root = Path(root)
     rows = []
     for file in sorted(root.rglob("*")):
         if file.suffix.lower() not in config.IMAGE_EXTENSIONS:
             continue
-        rel_parts = file.relative_to(root).parts[:-1]  # folders only
+        rel_parts = file.relative_to(root).parts[:-1]  # Только имена папок.
         label = _label_from_parts(rel_parts)
         if label is None:
             continue
@@ -84,13 +82,13 @@ def scan_dataset(root: Path) -> pd.DataFrame:
 
     if not rows:
         raise FileNotFoundError(
-            f"No labelled images found under {root}. Expected folders named "
-            f"'benign' and 'malignant'."
+            f"В папке {root} не найдено размеченных изображений. "
+            "Ожидаются папки 'benign' и 'malignant'."
         )
     return pd.DataFrame(rows)
 
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
-    """Count images per split and class - useful to check class balance."""
+    """Подсчитывает изображения по выборкам и классам для проверки баланса."""
     table = df.groupby(["split", "label"]).size().unstack(fill_value=0)
     return table.rename(columns={0: "benign", 1: "malignant"})

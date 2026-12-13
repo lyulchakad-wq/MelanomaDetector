@@ -1,25 +1,25 @@
 """
-Diagnose bad predictions: inspect the model and find the correct preprocessing.
+Диагностика прогнозов и подбор предобработки.
 
-Why: if the input is prepared differently from training (wrong pixel range,
-double rescaling, wrong class order), a good model gives near-random or
-constant answers. The model card is the only documentation, and it may be
-wrong, so we test every reasonable variant on real dataset images.
+Если подготовка изображений отличается от использованной при обучении,
+модель может выдавать почти случайные или постоянные оценки. Возможные
+причины — неверный диапазон значений пикселей, повторное масштабирование
+и перепутанные классы. Скрипт сравнивает варианты на исходном наборе.
 
-Usage
------
-    python -m src.diagnose                          # 50 images/class from train split
+Запуск
+------
+    python -m src.diagnose                          # до 50 снимков каждого класса из train
     python -m src.diagnose --per-class 100 --split test
     python -m src.diagnose --data-dir data/skin-cancer-dataset
 
-What it prints
---------------
-1. where the model file is stored on disk,
-2. model input/output shape and its first/last layers (look for a
-   Rescaling / Normalization layer = the model scales pixels itself),
-3. a table: for each preprocessing variant -> accuracy, ROC-AUC and the
-   average predicted P(melanoma) for benign and malignant images,
-4. the recommended settings to copy into src/config.py.
+Что выводит скрипт
+------------------
+1. Путь к файлу модели.
+2. Форму входа и выхода, первые и последние слои. Слои Rescaling и
+   Normalization могут указывать на масштабирование внутри модели.
+3. Долю верных ответов, ROC-AUC и среднюю вероятность меланомы для
+   каждого класса по каждому варианту предобработки.
+4. Рекомендуемые настройки для src/config.py.
 """
 
 from __future__ import annotations
@@ -42,58 +42,57 @@ INTERPOLATIONS = ("nearest", "bilinear")
 
 
 def describe_model(model) -> None:
-    """Print where the model is cached and the layers that matter for preprocessing."""
+    """Выводит путь к модели и сведения о слоях, важных для предобработки."""
     from huggingface_hub import hf_hub_download
 
     path = hf_hub_download(config.HF_REPO_ID, config.HF_MODEL_FILENAME)
     print("=" * 70)
-    print("MODEL FILE:", path)
-    print("Input shape :", model.input_shape)
-    print("Output shape:", model.output_shape)
+    print("ФАЙЛ МОДЕЛИ:", path)
+    print("Форма входа:", model.input_shape)
+    print("Форма выхода:", model.output_shape)
 
     layers = model.layers
-    print("\nFirst layers (a Rescaling/Normalization/Lambda here means the model "
-          "scales pixels by itself):")
+    print("\nПервые слои (Rescaling, Normalization и Lambda могут менять масштаб пикселей):")
     for layer in layers[:6]:
         print(f"  - {layer.__class__.__name__:<22} {layer.name}")
-        # Nested models (e.g. MobileNetV2 used as one layer): show their start too
+        # Показываем и первые слои вложенных моделей, например MobileNetV2.
         if hasattr(layer, "layers") and layer.layers:
             for sub in layer.layers[:3]:
                 print(f"      · {sub.__class__.__name__:<18} {sub.name}")
 
     last = layers[-1]
     activation = getattr(last, "activation", None)
-    print(f"\nLast layer: {last.__class__.__name__} {last.name}, "
-          f"activation = {getattr(activation, '__name__', activation)}")
+    print(f"\nПоследний слой: {last.__class__.__name__} {last.name}, "
+          f"активация = {getattr(activation, '__name__', activation)}")
     print("=" * 70)
 
 
 def load_sample(data_dir: Path | None, split: str, per_class: int) -> pd.DataFrame:
-    """Pick a balanced random sample of images from the dataset."""
+    """Случайно выбирает изображения, по возможности поровну из каждого класса."""
     df = scan_dataset(data_dir or download_dataset())
-    print("\nImages per split and class:\n", summarize(df))
+    print("\nЧисло изображений по выборкам и классам:\n", summarize(df))
     if split != "all" and split in set(df["split"]):
         df = df[df["split"] == split]
     else:
-        split = "all (dataset has no such split)"
+        split = "все изображения"
     parts = [
         df[df["label"] == c].sample(min(per_class, (df["label"] == c).sum()), random_state=0)
         for c in (0, 1)
     ]
     sample = pd.concat(parts).reset_index(drop=True)
-    # Show which folders were mapped to which label - a wrong mapping is a classic bug
+    # Показываем привязку папок к классам, чтобы заметить ошибки разметки.
     folders = sample.groupby("label")["path"].apply(lambda s: sorted({Path(p).parent.name for p in s}))
-    print(f"\nUsing {len(sample)} images from split '{split}'. Folder -> label mapping:")
+    print(f"\nВыбрано изображений: {len(sample)}. Выборка: {split}. Соответствие папок классам:")
     for label, names in folders.items():
-        print(f"  label {label} ({config.CLASS_NAMES[label]}): folders {names}")
+        print(f"  Класс {label} ({config.CLASS_NAMES[label]}): папки {names}")
     return sample
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Find the correct preprocessing for Melanoma-003.")
-    parser.add_argument("--data-dir", type=Path, default=None)
-    parser.add_argument("--split", default="train", help="train, test, val or all (default: train)")
-    parser.add_argument("--per-class", type=int, default=50)
+    parser = argparse.ArgumentParser(description="Подбор предобработки для Melanoma-003.")
+    parser.add_argument("--data-dir", type=Path, default=None, help="Папка набора данных.")
+    parser.add_argument("--split", default="train", help="Выборка: train, test, val или all (по умолчанию train).")
+    parser.add_argument("--per-class", type=int, default=50, help="Максимум изображений каждого класса.")
     args = parser.parse_args()
 
     model = load_model()
@@ -103,57 +102,64 @@ def main() -> None:
     images = [Image.open(p).convert("RGB") for p in sample["path"]]
     y_true = sample["label"].to_numpy()
 
-    # Raw output stats on the config preprocessing: is the model "stuck"?
+    # Проверяем разброс выхода модели при текущих настройках предобработки.
     raw = model.predict(preprocess_batch(images), verbose=0)
-    print(f"\nRaw output with current config ({config.PIXEL_SCALING}, {config.RESIZE_INTERPOLATION}): "
-          f"shape {raw.shape}, min {raw.min():.4f}, max {raw.max():.4f}, std {raw.std():.4f}")
+    print(f"\nВыход модели с текущими настройками ({config.PIXEL_SCALING}, {config.RESIZE_INTERPOLATION}): "
+          f"форма {raw.shape}, мин. {raw.min():.4f}, макс. {raw.max():.4f}, ст. откл. {raw.std():.4f}")
     if raw.std() < 1e-3:
-        print("  -> output is almost constant: the input format is almost certainly wrong.")
+        print("  → Выход почти постоянный. Проверьте формат входных данных.")
 
-    # Try all preprocessing variants
+    # Проверяем все варианты предобработки.
     rows = []
     for scaling, interp in product(SCALINGS, INTERPOLATIONS):
         batch = preprocess_batch(images, scaling, interp)
         proba = output_to_melanoma_proba(model.predict(batch, verbose=0), invert=False)
         auc = roc_auc_score(y_true, proba)
-        # accuracy in the "right" direction (inverted output if AUC < 0.5)
+        # При AUC < 0,5 считаем долю верных ответов с инвертированным выходом.
         directed = 1 - proba if auc < 0.5 else proba
         rows.append({
             "scaling": scaling,
             "interpolation": interp,
             "accuracy@0.5": accuracy_score(y_true, proba >= 0.5),
             "roc_auc": auc,
-            # AUC far below 0.5 = the model ranks well but the output is inverted
+            # AUC значительно ниже 0,5 указывает на обратный порядок классов.
             "best_auc_any_direction": max(auc, 1 - auc),
             "best_accuracy@0.5": accuracy_score(y_true, directed >= 0.5),
             "mean_P_benign": proba[y_true == 0].mean(),
             "mean_P_malignant": proba[y_true == 1].mean(),
         })
 
-    # Rank first by how well images are ranked (AUC), then by accuracy at the
-    # 0.5 threshold - several scalings can have the same AUC but only the one
-    # used in training also puts the 0.5 threshold in the right place.
+    # Сначала сортируем по AUC, затем по доле верных ответов при пороге 0,5.
+    # При одинаковом AUC вариант с лучшей долей ответов лучше подходит для этого порога.
     table = pd.DataFrame(rows)
     table["_auc_rounded"] = table["best_auc_any_direction"].round(2)
     table = (table.sort_values(["_auc_rounded", "best_accuracy@0.5"], ascending=False)
                   .drop(columns="_auc_rounded"))
-    print("\nPreprocessing variants (sorted by ranking quality):")
-    print(table.round(3).to_string(index=False))
+    print("\nВарианты предобработки (в порядке убывания качества):")
+    print(table.rename(columns={
+        "scaling": "Масштабирование",
+        "interpolation": "Интерполяция",
+        "accuracy@0.5": "Верные ответы при 0,5",
+        "roc_auc": "ROC-AUC",
+        "best_auc_any_direction": "Лучший AUC",
+        "best_accuracy@0.5": "Лучшая доля верных ответов при 0,5",
+        "mean_P_benign": "Средняя P для класса 0",
+        "mean_P_malignant": "Средняя P для класса 1",
+    }).round(3).to_string(index=False))
 
     best = table.iloc[0]
     invert = best["roc_auc"] < 0.5
     print("\n" + "=" * 70)
-    print("RECOMMENDATION - put these values into src/config.py:")
+    print("РЕКОМЕНДАЦИЯ. Укажите эти значения в src/config.py:")
     print(f'  PIXEL_SCALING = "{best["scaling"]}"')
     print(f'  RESIZE_INTERPOLATION = "{best["interpolation"]}"')
     print(f"  INVERT_OUTPUT = {invert}")
     if best["best_auc_any_direction"] < 0.7:
-        print("\nNote: even the best variant ranks images poorly (AUC < 0.7). Possible causes:\n"
-              "  * the Kaggle dataset version differs from the one used for training,\n"
-              "  * the model file is not compatible with your Keras version "
-              "(check warnings printed while loading),\n"
-              "  * the ~99% accuracy on the model card is not reproducible.\n"
-              "  Report this honestly in the README - it is a valid project finding.")
+        print("\nДаже лучший вариант слабо различает классы (AUC < 0,7). Возможные причины:\n"
+              "  * версия набора Kaggle отличается от обучающей,\n"
+              "  * файл модели несовместим с вашей версией Keras (см. предупреждения при загрузке),\n"
+              "  * заявленные в карточке модели 99 % верных ответов не воспроизводятся.\n"
+              "  Зафиксируйте этот результат в README.")
     print("=" * 70)
 
 

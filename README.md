@@ -1,358 +1,288 @@
-# 🩺 Melanoma Detector
+# 🩺 Оценка риска меланомы
 
-A student project that turns the pre-trained Hugging Face model
-[`lizardwine/Melanoma-003`](https://huggingface.co/lizardwine/Melanoma-003)
-into a working prototype. You upload a photo of a skin lesion in the browser
-and get the probability that it is a melanoma. You also get a suggested next
-step.
+Учебный проект на основе предобученной модели Hugging Face [lizardwine/Melanoma-003](https://huggingface.co/lizardwine/Melanoma-003).
+Загрузите в браузере снимок кожного образования, чтобы получить оценку вероятности меланомы и рекомендацию по дальнейшим действиям.
 
-The project also measures the model's quality on the dataset it was trained
-on, the Kaggle
-[Skin Cancer Dataset](https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset).
+Проект включает оценку качества модели на исходном [наборе изображений кожных опухолей с Kaggle](https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset).
 
-> ⚠️ **Educational prototype, not a medical device.** The output must not be
-> used for diagnosis. Always consult a dermatologist.
+> ⚠️ **Учебный прототип. Не является медицинским изделием.** Результаты нельзя использовать для постановки диагноза. За заключением обратитесь к дерматологу.
 
----
+## Содержание
 
-## Contents
+- [Задача проекта](#задача-проекта)
+- [Как это работает](#как-это-работает)
+- [Структура проекта](#структура-проекта)
+- [Установка](#установка)
+- [Использование](#использование)
+  - [1. Веб-приложение Gradio](#1-веб-приложение-gradio)
+  - [2. Классификация из командной строки](#2-классификация-из-командной-строки)
+  - [3. Оценка на исходном наборе](#3-оценка-на-исходном-наборе)
+  - [3б. Проверка предобработки](#3б-проверка-предобработки)
+  - [4. Блокнот Google Colab](#4-блокнот-google-colab)
+  - [5. Тесты](#5-тесты)
+- [Набор данных](#набор-данных)
+- [Модель](#модель)
+- [Результаты](#результаты)
+- [Ограничения](#ограничения)
+- [Устранение неполадок](#устранение-неполадок)
+- [Лицензии и использованные материалы](#лицензии-и-использованные-материалы)
 
-- [Business problem](#business-problem)
-- [How it works](#how-it-works)
-- [Project structure](#project-structure)
-- [Installation](#installation)
-- [Usage](#usage)
-  - [1. Web prototype (Gradio)](#1-web-prototype-gradio)
-  - [2. Command-line prediction](#2-command-line-prediction)
-  - [3. Evaluation on the native dataset](#3-evaluation-on-the-native-dataset)
-  - [3b. Diagnose bad predictions](#3b-diagnose-bad-predictions-preprocessing-check)
-  - [4. Google Colab notebook](#4-google-colab-notebook)
-  - [5. Tests](#5-tests)
-- [Dataset](#dataset)
-- [Model](#model)
-- [Results](#results)
-- [Limitations](#limitations)
-- [Troubleshooting](#troubleshooting)
-- [License and credits](#license-and-credits)
+## Задача проекта
 
----
+Модель даёт предварительную оценку по фотографии кожного образования. Если консультацию приходится ждать, может быть трудно понять, какой снимок стоит показать врачу в первую очередь. Проект показывает, как такой инструмент мог бы помочь врачам общей практики, клиникам и телемедицинским сервисам определять очерёдность обращений.
 
-## Business problem
+Пропуск меланомы имеет более серьёзные последствия, чем ложная тревога. В прототипе можно настраивать порог классификации, а в отчёте есть чувствительность и таблица результатов при разных порогах. Подробности приведены в [описании решения](docs/solution.md).
 
-Melanoma can usually be cured when it is caught early, but dermatologist
-appointments are scarce. People also rarely know which mole is worth a visit.
-This tool gives a quick first estimate: **suspicious, see a doctor** or
-**low risk, keep observing**. It can help general practitioners, clinics that
-need to prioritise a waiting list, and tele-medicine services.
-
-A missed melanoma is far more costly than a false alarm. For that reason the
-prototype has an adjustable decision threshold, and the evaluation reports
-**sensitivity** and a **threshold trade-off table** in addition to accuracy.
-
-The full solution description is in [`docs/solution.md`](docs/solution.md).
-
-## How it works
+## Как это работает
 
 ```
-photo ─► RGB ─► resize 224×224 ─► ImageNet normalisation ─► MobileNetV2 (Melanoma-003) ─► P(melanoma)
-                                                                          │
-                                                       threshold (default 0.5)
-                                                                          ▼
-                                                   🔴 suspicious / 🟡 borderline / 🟢 low risk
+Снимок → RGB → 224 × 224 → нормализация ImageNet → MobileNetV2 → оценка вероятности
+                                                                        ↓
+                                                         порог (по умолчанию 0,5)
+                                                                        ↓
+                                                  🔴 подозрительно / 🟡 погранично / 🟢 низкая оценка риска
 ```
 
-1. The model file `Melanoma-003.keras` is downloaded from the Hugging Face
-   Hub on the first run and cached locally.
-2. Each image is preprocessed with ImageNet mean/std normalisation. The model
-   card says "divide by 255", but our diagnostic (`src/diagnose.py`) showed
-   that setting misses most melanomas. See [Results](#results).
-3. The model returns one probability. The threshold turns it into a class.
+1. При первом запуске файл `Melanoma-003.keras` скачивается с Hugging Face Hub и сохраняется в локальном кэше.
+2. Приложение нормализует значения пикселей по средним и стандартным отклонениям ImageNet. Сравнение с другими способами приведено в [результатах](#результаты).
+3. Модель возвращает оценку вероятности. По заданному порогу выбирается класс.
 
-## Project structure
+## Структура проекта
 
-```
+```text
 melanoma-detector/
-├── app.py                  # Gradio web prototype (browser upload → result)
-├── requirements.txt        # Python dependencies (pip)
-├── environment.yml         # conda environment (Python 3.11 + requirements.txt)
-├── README.md               # this file
+├── app.py                  # веб-приложение Gradio
+├── requirements.txt        # зависимости Python для pip
+├── environment.yml         # окружение conda с Python 3.11 и requirements.txt
+├── README.md               # обзор проекта
 ├── LICENSE
 ├── docs/
-│   ├── solution.md         # detailed description of the solution
-│   └── INSTALL.md          # step-by-step environment setup
+│   ├── solution.md         # подробное описание решения
+│   └── INSTALL.md          # пошаговая настройка окружения
 ├── notebooks/
-│   └── Melanoma_Detector_Colab.ipynb   # full check of the solution in Google Colab
+│   └── Melanoma_Detector_Colab.ipynb   # запуск полного решения в Google Colab
 ├── src/
-│   ├── config.py           # all settings in one place
-│   ├── model.py            # model loading, preprocessing, inference
-│   ├── data.py             # Kaggle dataset download and scanning
-│   ├── evaluate.py         # metrics + plots on the native dataset
-│   ├── diagnose.py         # finds the correct preprocessing if results look wrong
-│   └── predict.py          # CLI prediction for images/folders
+│   ├── config.py           # общие настройки
+│   ├── model.py            # загрузка модели, предобработка и прогнозы
+│   ├── data.py             # скачивание и обход папок набора Kaggle
+│   ├── evaluate.py         # метрики и графики по исходному набору
+│   ├── diagnose.py         # подбор предобработки при низком качестве прогнозов
+│   └── predict.py          # классификация файлов и папок из командной строки
 ├── tests/
 │   └── test_preprocessing.py
-├── examples/               # put demo images here (shown in the web app)
-└── reports/                # evaluation outputs are written here
+├── examples/               # примеры снимков для веб-приложения
+└── reports/                # результаты оценки
 ```
 
-## Installation
+## Установка
 
-Requirements: **Python 3.10–3.12** (TensorFlow does not support newer
-versions yet). About 2 GB of disk space is needed for TensorFlow and the
-dataset. No GPU is required.
+Поддерживаются **Python 3.10–3.12**. Рекомендуется Python 3.11. Для TensorFlow и набора данных нужно около 2 ГБ дискового пространства. Достаточно обычного процессора.
 
 ```bash
-# 1. Clone the repository
+# 1. Клонируйте репозиторий, подставив имя владельца вместо <your-username>
 git clone https://github.com/<your-username>/melanoma-detector.git
 cd melanoma-detector
 
-# 2. Create a virtual environment with Python 3.11
+# 2. Создайте окружение одной из команд
 py -3.11 -m venv .venv            # Windows
 python3.11 -m venv .venv          # macOS / Linux
 
-# 3. Activate it
+# 3. Активируйте окружение
 .venv\Scripts\Activate.ps1        # Windows PowerShell
 source .venv/bin/activate         # macOS / Linux
 
-# 4. Install all packages from requirements.txt
+# 4. Установите зависимости
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 
-# 5. Check
-python --version                  # must be 3.10-3.12
+# 5. Проверьте установку
+python --version
 pytest -q
 ```
 
-Conda users can run `conda env create -f environment.yml`, then
-`conda activate melanoma-detector`. This installs the same `requirements.txt`.
+Для conda выполните `conda env create -f environment.yml`, затем `conda activate melanoma-detector`. Пакеты устанавливаются из того же `requirements.txt`.
 
-📘 **Full step-by-step guide:** [`docs/INSTALL.md`](docs/INSTALL.md). It covers
-installing Python 3.11 on Windows, macOS and Linux, venv and conda,
-verification, VS Code and PyCharm setup, and fixes for common install errors.
+В [пошаговой инструкции](docs/INSTALL.md) описаны установка Python под Windows, macOS и Linux, настройка venv или conda, проверка окружения и выбор интерпретатора в VS Code и PyCharm.
 
-## Usage
+## Использование
 
-All commands are run from the project root folder.
+Выполняйте команды из корневой папки проекта.
 
-### 1. Web prototype (Gradio)
+### 1. Веб-приложение Gradio
 
 ```bash
 python app.py
 ```
 
-Open **http://127.0.0.1:7860** in your browser, then:
+Откройте в браузере **http://127.0.0.1:7860**.
 
-1. Upload a lesion photo by dragging a file, using the webcam or pasting from
-   the clipboard.
-2. Optionally move the **Decision threshold** slider. A lower value catches
-   more melanomas but raises more false alarms.
-3. Click **Analyse**.
-
-You will see the class probabilities and a colour-coded recommendation.
-
-Useful options:
+1. Перетащите файл в область загрузки, сделайте снимок с веб-камеры или вставьте изображение из буфера обмена.
+2. При необходимости измените **Порог классификации**. При меньшем пороге модель пропускает меньше меланом и чаще выдаёт ложную тревогу.
+3. Нажмите **Проанализировать**. Приложение покажет вероятности классов и рекомендацию.
 
 ```bash
-python app.py --share        # temporary public link, e.g. for a demo
-python app.py --port 8080    # different port
+python app.py --share        # временная общедоступная ссылка для демонстрации
+python app.py --port 8080    # другой локальный порт
 ```
 
-**Tip:** copy a few images from the dataset into `examples/` (for example
-`benign_1.jpg` and `malignant_1.jpg`). They will appear as clickable examples
-under the upload box.
+Чтобы добавить примеры в интерфейс, поместите несколько изображений в `examples/`, например `benign_1.jpg` и `malignant_1.jpg`. Служебные подписи Gradio зависят от языка браузера.
 
-### 2. Command-line prediction
+### 2. Классификация из командной строки
 
 ```bash
 python -m src.predict path/to/lesion.jpg
 python -m src.predict path/to/folder --threshold 0.3
 ```
 
-Example output:
+В примере ниже приведены условные числа.
 
+```text
+Файл                                        P(меланома)  Класс
+malignant_1.jpg                                   0.973  Меланома
+benign_1.jpg                                      0.041  Доброкачественное образование
 ```
-file                                      P(melanoma)  prediction
-malignant_1.jpg                                 0.973  Malignant (melanoma)
-benign_1.jpg                                    0.041  Benign (not melanoma)
-```
 
-(The numbers above only show the format. Your values will differ.)
-
-### 3. Evaluation on the native dataset
+### 3. Оценка на исходном наборе
 
 ```bash
-# downloads the Kaggle dataset automatically (cached after the first run);
-# the dataset has no test split, so evaluate all images
+# Автоматически скачать набор с Kaggle и оценить все изображения
 python -m src.evaluate --split all
 
-# quick check on 200 random images
+# Быстрая проверка на 200 случайных снимках
 python -m src.evaluate --limit 200
 
-# use a dataset folder you downloaded and unzipped yourself
+# Использовать распакованную локальную копию набора
 python -m src.evaluate --data-dir data/skin-cancer-dataset
 
-# evaluate every image, or use another threshold
+# Оценить все изображения при другом пороге
 python -m src.evaluate --split all --threshold 0.3
 ```
 
-Results are written to `reports/`:
+Результаты сохраняются в `reports/`.
 
-| File | Content |
-|------|---------|
-| `metrics.json` | accuracy, precision, sensitivity, specificity, F1, ROC-AUC, confusion matrix |
-| `threshold_table.csv` | missed melanomas vs. false alarms for thresholds 0.1–0.9 |
-| `confusion_matrix.png` | confusion matrix plot |
-| `roc_curve.png` | ROC curve |
-| `predictions.csv` | probability for every image (for error analysis) |
+| Файл | Содержимое |
+|------|------------|
+| `metrics.json` | Доля верных ответов, точность, чувствительность, специфичность, F1, ROC-AUC, матрица ошибок |
+| `threshold_table.csv` | Число пропусков меланом и ложных тревог при порогах от 0,1 до 0,9 |
+| `confusion_matrix.png` | Матрица ошибок |
+| `roc_curve.png` | ROC-кривая |
+| `predictions.csv` | Вероятность для каждого снимка, пригодная для анализа ошибок |
 
-### 3b. Diagnose bad predictions (preprocessing check)
+### 3б. Проверка предобработки
 
-If predictions look wrong, even on training images, the input is almost
-certainly prepared differently from how the model was trained. Run:
+Если прогнозы выглядят неверными даже на обучающих снимках, проверьте, как подготовлены входные изображения.
 
 ```bash
 python -m src.diagnose
 ```
 
-The script shows where the model file is, the model's first and last layers,
-and a table that compares pixel scaling (`0_1`, `0_255`, `-1_1`, `imagenet`)
-and resize method on 100 dataset images. At the end it prints the values to
-set in `src/config.py` (`PIXEL_SCALING`, `RESIZE_INTERPOLATION`,
-`INVERT_OUTPUT`). The app, CLI and evaluation all read these settings.
+Скрипт показывает путь к файлу модели, первые и последние слои и сравнивает масштабирование (`0_1`, `0_255`, `-1_1`, `imagenet`) и интерполяцию на выборке до 100 изображений. В конце он выводит рекомендуемые значения `PIXEL_SCALING`, `RESIZE_INTERPOLATION` и `INVERT_OUTPUT` для `src/config.py`. Эти настройки используют приложение, командная утилита и скрипт оценки.
 
-### 4. Google Colab notebook
+### 4. Блокнот Google Colab
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/<your-username>/melanoma-detector/blob/main/notebooks/Melanoma_Detector_Colab.ipynb)
+[![Открыть в Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/<your-username>/melanoma-detector/blob/main/notebooks/Melanoma_Detector_Colab.ipynb)
 
-[`notebooks/Melanoma_Detector_Colab.ipynb`](notebooks/Melanoma_Detector_Colab.ipynb)
-checks the whole solution in Colab, with nothing to install locally:
+[Блокнот Google Colab](notebooks/Melanoma_Detector_Colab.ipynb) позволяет проверить проект без локальной установки.
 
-1. loads the model with `keras.saving.load_model("hf://lizardwine/Melanoma-003")`,
-   the same way as the Colab button on the Hugging Face model page,
-2. downloads the Kaggle dataset and predicts on sample test images,
-3. lets you upload your own pictures and test them,
-4. evaluates the model: metrics, confusion matrix, ROC curve, threshold
-   table and misclassified examples,
-5. starts the Gradio app inside Colab and creates a public `gradio.live` link.
+1. Загружает модель с помощью `keras.saving.load_model("hf://lizardwine/Melanoma-003")`, как в примере Colab из карточки модели на Hugging Face.
+2. Скачивает набор с Kaggle и классифицирует случайные изображения.
+3. Позволяет загрузить свои снимки.
+4. Рассчитывает метрики и выводит матрицу ошибок, ROC-кривую, таблицу порогов и примеры ошибок.
+5. Запускает Gradio в Colab и создаёт общедоступную ссылку `gradio.live`.
 
-To open it, click the badge after pushing the repo to GitHub. Replace
-`<your-username>` in the link first. You can also go to
-[colab.research.google.com](https://colab.research.google.com) → *File → Upload notebook*.
-Then choose *Runtime → Run all*. A CPU runtime is enough.
+Чтобы воспользоваться кнопкой Colab после публикации репозитория, подставьте в её ссылку имя владельца вместо `<your-username>`. Локальный файл можно загрузить на [сайте Colab](https://colab.research.google.com) через меню **Файл → Загрузить блокнот**. Затем выберите **Среда выполнения → Выполнить все**. Достаточно среды с ЦП.
 
-### 5. Tests
+### 5. Тесты
 
 ```bash
 pytest -q
 ```
 
-The tests check preprocessing and dataset scanning. They do **not** download
-the model or the dataset, so they run in seconds.
+Тесты проверяют предобработку и сканирование папок набора данных. Они выполняются без скачивания модели или набора.
 
-## Dataset
+## Набор данных
 
-**Skin Cancer Dataset** by shashanks1202 on Kaggle:
-<https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset>.
-It contains **270 images**: 30 *benign* and 240 *malignant*, with **no
-train/test split**. Two consequences:
+[Skin Cancer Dataset](https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset) опубликован пользователем shashanks1202 на Kaggle. В нём **270 изображений**, включая 30 доброкачественных и 240 злокачественных образований, без разделения на обучение и тест.
 
-- The classes are very unbalanced. A model that always answers "melanoma"
-  would already reach 89% accuracy, so judge the model by sensitivity,
-  specificity and ROC-AUC.
-- The model was most likely trained on these same images. Scores on this
-  dataset are therefore optimistic, and the ~99% on the model card is
-  probably training accuracy. Use `--split all` for evaluation.
+- Из-за дисбаланса классов прогноз «меланома» для всех снимков даст около 89 % верных ответов. Для оценки модели важны чувствительность, специфичность и ROC-AUC.
+- Вероятно, эти же изображения использовались при обучении. Результаты оценки могут быть завышены, а заявленные в карточке ≈99 % могут относиться к обучающей выборке. Для этого набора запускайте оценку с `--split all`.
 
-`src/data.py` does not assume one fixed folder layout. It reads the class
-from folder names containing `benign` / `malignant` and the split from
-folders named `train` / `test` / `val`.
+`src/data.py` определяет класс по словам `benign` и `malignant` в именах папок, а выборку — по папкам `train`, `test` или `val`.
 
-**Automatic download:** `kagglehub` downloads public datasets without setup.
-If it asks for authentication:
+**Автоматическое скачивание.** Библиотека `kagglehub` обычно скачивает открытый набор без настройки. Если Kaggle запросит учётные данные:
 
-1. Log in to Kaggle → *Settings* → *API* → **Create New Token**. This
-   downloads `kaggle.json`.
-2. Put the file in `~/.kaggle/kaggle.json` (Windows:
-   `C:\Users\<you>\.kaggle\kaggle.json`).
+1. В Kaggle выберите **Settings → API → Create New Token**, чтобы скачать `kaggle.json`.
+2. Поместите файл в `~/.kaggle/kaggle.json`. В Windows это `C:\Users\<имя>\.kaggle\kaggle.json`.
 
-**Manual download:** download the ZIP from the Kaggle page, unzip it into
-`data/skin-cancer-dataset/` and pass `--data-dir data/skin-cancer-dataset`.
+**Ручное скачивание.** Скачайте архив с Kaggle, распакуйте в `data/skin-cancer-dataset/` и укажите `--data-dir data/skin-cancer-dataset`.
 
-## Model
+## Модель
 
-| Property | Value |
-|----------|-------|
-| Hub id | `lizardwine/Melanoma-003` |
-| File | `Melanoma-003.keras` (Keras 3 / TensorFlow) |
-| Base | MobileNetV2 (`google/mobilenet_v2_1.0_224`), transfer learning |
-| Input | 224 × 224 × 3, ImageNet-normalised (found by `src.diagnose`; the model card's ÷255 is wrong) |
-| Output | sigmoid, P(melanoma); 0 = benign, 1 = malignant |
-| Training | 50 epochs on the head + 5 epochs fine-tuning, Adam, lr 1e-5 |
-| Reported accuracy | ~99 % (model card; no other metrics given) |
-| License | Apache-2.0 |
-| Local copy | downloaded on first run to the Hugging Face cache: `~/.cache/huggingface/hub/models--lizardwine--Melanoma-003/` (Windows: `C:\Users\<you>\.cache\huggingface\hub\...`) |
+| Свойство | Значение |
+|----------|----------|
+| Идентификатор в Hugging Face Hub | `lizardwine/Melanoma-003` |
+| Файл | `Melanoma-003.keras` (Keras 3 / TensorFlow) |
+| Основа | MobileNetV2 (`google/mobilenet_v2_1.0_224`), перенос обучения |
+| Вход | RGB, 224 × 224 × 3, нормализация ImageNet по результатам `src.diagnose` |
+| Выход | Сигмоида, оценка вероятности меланомы. Класс 0 — доброкачественное образование, 1 — меланома |
+| Обучение | 50 эпох для классификатора и 5 эпох дообучения, оптимизатор Adam, скорость обучения 1e-5 |
+| Заявленная доля верных ответов | Около 99 % по карточке модели |
+| Лицензия | Apache-2.0 |
+| Локальная копия | При первом запуске в кэше Hugging Face `~/.cache/huggingface/hub/models--lizardwine--Melanoma-003/`. В Windows кэш расположен в `C:\Users\<имя>\.cache\huggingface\hub\` |
 
-## Results
+## Результаты
 
-### Preprocessing check (`python -m src.diagnose`, 80 images)
+### Проверка предобработки (`python -m src.diagnose`, 80 снимков)
 
-| Pixel scaling | ROC-AUC | Accuracy @ 0.5 | mean P(melanoma), benign | mean P(melanoma), malignant |
-|---------------|---------|----------------|--------------------------|-----------------------------|
-| **ImageNet mean/std (used)** | **0.987** | **0.912** | 0.147 | 0.800 |
-| [-1, 1] | 0.987 | 0.762 | 0.064 | 0.613 |
-| [0, 1] (model card) | 0.975 | 0.625 | 0.043 | 0.445 |
-| [0, 255] | 0.640 | 0.638 | 0.434 | 0.499 |
+| Масштабирование | ROC-AUC | Доля верных ответов при 0,5 | Средняя P(меланома), класс 0 | Средняя P(меланома), класс 1 |
+|-----------------|---------|-----------------------------|------------------------------|------------------------------|
+| **Нормализация ImageNet (по умолчанию)** | **0,987** | **0,912** | 0,147 | 0,800 |
+| [-1, 1] | 0,987 | 0,762 | 0,064 | 0,613 |
+| [0, 1] (по карточке модели) | 0,975 | 0,625 | 0,043 | 0,445 |
+| [0, 255] | 0,640 | 0,638 | 0,434 | 0,499 |
 
-**Finding:** the model ranks images well with any sensible scaling, but with
-the model card's ÷255 most melanomas score below 0.5 and are missed.
-ImageNet normalisation fixes the threshold placement.
+При делении значений пикселей на 255, как в карточке модели, большинство меланом получает оценку ниже 0,5. Нормализация ImageNet дала наибольшую долю верных ответов при этом пороге.
 
-### Full evaluation (`python -m src.evaluate --split all`)
+### Полная оценка (`python -m src.evaluate --split all`)
 
-After running `python -m src.evaluate`, copy your numbers here:
+Заполните таблицу после запуска оценки.
 
-| Metric (all 270 images, threshold 0.5) | Value |
-|------------------------------------|-------|
-| Accuracy | … |
-| Sensitivity (recall, malignant) | … |
-| Specificity | … |
+| Метрика (все 270 снимков, порог 0,5) | Значение |
+|-------------------------------------|----------|
+| Доля верных ответов | … |
+| Чувствительность | … |
+| Специфичность | … |
 | ROC-AUC | … |
 
-You can add the plots to this README:
+Ссылки на графики в README можно оформить так.
 
 ```markdown
-![Confusion matrix](reports/confusion_matrix.png)
-![ROC curve](reports/roc_curve.png)
+![Матрица ошибок](reports/confusion_matrix.png)
+![ROC-кривая](reports/roc_curve.png)
 ```
 
-## Limitations
+## Ограничения
 
-- Not clinically validated and not approved as a medical device.
-- The model was trained on one public dataset. Photos from phones, under
-  different lighting, or of different skin tones may give worse results.
-- The model only answers melanoma vs. not melanoma. It does not detect other
-  skin cancers separately.
-- Blurry or low-resolution images reduce reliability.
+- Прототип не проходил клиническую проверку и не зарегистрирован как медицинское изделие.
+- Модель обучена на одном открытом наборе. При съёмке на телефон, другом освещении или другом оттенке кожи качество может снижаться.
+- Модель различает два класса. Другие виды рака кожи не выделяются в отдельные классы.
+- Размытые снимки и снимки с низким разрешением снижают надёжность оценки.
 
-See [`docs/solution.md`](docs/solution.md#7-possible-improvements) for ideas
-on how to improve the project.
+Возможные улучшения описаны в [описании решения](docs/solution.md#7-возможные-улучшения).
 
-## Troubleshooting
+## Устранение неполадок
 
-| Problem | Fix |
-|---------|-----|
-| `pip install tensorflow` fails | Use Python 3.10–3.12. Check with `python --version` |
-| `ValueError` when loading the `.keras` file | Update to Keras 3: `pip install -U "keras>=3" "tensorflow>=2.16"` |
-| Kaggle download asks for credentials | Set up `kaggle.json` (see [Dataset](#dataset)) or download manually |
-| `No labelled images found` | Point `--data-dir` to the folder that contains the `benign`/`malignant` folders |
-| Port 7860 already in use | `python app.py --port 8080` |
+| Проблема | Решение |
+|----------|---------|
+| Не удаётся установить TensorFlow | Используйте Python 3.10–3.12. Проверьте версию командой `python --version` |
+| `ValueError` при загрузке файла `.keras` | Обновите Keras и TensorFlow командой `pip install -U "keras>=3" "tensorflow>=2.16,<2.20"` |
+| Kaggle запрашивает учётные данные | Настройте `kaggle.json` по разделу [Набор данных](#набор-данных) или скачайте архив вручную |
+| Не найдено размеченных изображений | Укажите в `--data-dir` папку, в которой есть каталоги `benign` и `malignant` |
+| Порт 7860 занят | Выполните `python app.py --port 8080` |
 
-## License and credits
+## Лицензии и использованные материалы
 
-- Project code: MIT License (see `LICENSE`).
-- Pre-trained model: [lizardwine/Melanoma-003](https://huggingface.co/lizardwine/Melanoma-003),
-  Apache-2.0.
-- Dataset: [Skin Cancer Dataset](https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset)
-  by shashanks1202 on Kaggle. Check the dataset page for its license terms.
-- Built with [Gradio](https://gradio.app), [Keras](https://keras.io) and
-  [Hugging Face Hub](https://huggingface.co).
+- Код проекта распространяется по лицензии MIT, см. [LICENSE](LICENSE).
+- Предобученная модель [lizardwine/Melanoma-003](https://huggingface.co/lizardwine/Melanoma-003) распространяется по лицензии Apache-2.0.
+- Условия использования набора [Skin Cancer Dataset](https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset) указаны на странице Kaggle.
+- Проект использует [Gradio](https://gradio.app), [Keras](https://keras.io) и [Hugging Face Hub](https://huggingface.co).

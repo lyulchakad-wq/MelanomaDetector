@@ -1,23 +1,23 @@
 """
-Evaluate the pre-trained model on its native Kaggle dataset.
+Оценка предобученной модели на наборе данных с Kaggle.
 
-Usage examples
---------------
-    # download the dataset automatically and evaluate on the test split
+Примеры запуска
+---------------
+    # скачать набор автоматически и проверить модель на тестовой выборке
     python -m src.evaluate
 
-    # use a dataset you already downloaded/unzipped yourself
+    # использовать ранее скачанный и распакованный набор
     python -m src.evaluate --data-dir data/skin-cancer-dataset
 
-    # quick smoke test on 200 random images
+    # быстро проверить модель на 200 случайных изображениях
     python -m src.evaluate --limit 200
 
-Outputs (written to reports/):
-    metrics.json          accuracy, precision, recall, specificity, F1, ROC-AUC
-    predictions.csv       one row per image: path, true label, probability
-    threshold_table.csv   sensitivity/specificity for several thresholds
-    confusion_matrix.png  confusion matrix plot
-    roc_curve.png         ROC curve plot
+Файлы в папке reports/:
+    metrics.json          доля верных ответов, точность, чувствительность, специфичность, F1, ROC-AUC
+    predictions.csv       путь, истинный класс и вероятность для каждого изображения
+    threshold_table.csv   чувствительность и специфичность при разных порогах
+    confusion_matrix.png  матрица ошибок
+    roc_curve.png         ROC-кривая
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")  # render plots to files, no display needed
+matplotlib.use("Agg")  # Сохраняем графики в файлы без открытия окон.
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -51,12 +51,12 @@ from src.model import predict_proba, preprocess_batch
 
 
 # --------------------------------------------------------------------------- #
-# Helpers
+# Расчёты и графики
 # --------------------------------------------------------------------------- #
 def run_inference(paths: list[Path], batch_size: int) -> np.ndarray:
-    """Predict P(melanoma) for every image path, in batches to save memory."""
+    """Оценивает вероятность меланомы для каждого снимка. Пакеты экономят память."""
     probabilities = []
-    for start in tqdm(range(0, len(paths), batch_size), desc="Predicting"):
+    for start in tqdm(range(0, len(paths), batch_size), desc="Обработка снимков"):
         chunk = paths[start:start + batch_size]
         images = [Image.open(p) for p in chunk]
         probabilities.append(predict_proba(preprocess_batch(images)))
@@ -66,7 +66,7 @@ def run_inference(paths: list[Path], batch_size: int) -> np.ndarray:
 
 
 def compute_metrics(y_true: np.ndarray, y_prob: np.ndarray, threshold: float) -> dict:
-    """Standard binary-classification metrics at one decision threshold."""
+    """Рассчитывает метрики бинарной классификации при заданном пороге."""
     y_pred = (y_prob >= threshold).astype(int)
     tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
     return {
@@ -74,9 +74,9 @@ def compute_metrics(y_true: np.ndarray, y_prob: np.ndarray, threshold: float) ->
         "n_images": int(len(y_true)),
         "accuracy": accuracy_score(y_true, y_pred),
         "precision": precision_score(y_true, y_pred, zero_division=0),
-        # Recall on the malignant class = sensitivity: share of melanomas found.
+        # Чувствительность равна доле выявленных меланом.
         "recall_sensitivity": recall_score(y_true, y_pred, zero_division=0),
-        # Specificity: share of benign lesions correctly left alone.
+        # Специфичность равна доле верно распознанных доброкачественных образований.
         "specificity": tn / (tn + fp) if (tn + fp) else 0.0,
         "f1": f1_score(y_true, y_pred, zero_division=0),
         "roc_auc": roc_auc_score(y_true, y_prob) if len(set(y_true)) > 1 else None,
@@ -86,11 +86,10 @@ def compute_metrics(y_true: np.ndarray, y_prob: np.ndarray, threshold: float) ->
 
 def threshold_table(y_true: np.ndarray, y_prob: np.ndarray) -> pd.DataFrame:
     """
-    Show the trade-off between missed melanomas and false alarms.
+    Показывает, как порог влияет на число пропущенных меланом и ложных тревог.
 
-    For a screening tool a missed melanoma (false negative) is far more
-    costly than an extra visit to a dermatologist (false positive), so it is
-    useful to see how lowering the threshold changes the results.
+    В задачах раннего выявления пропуск меланомы имеет более серьёзные
+    последствия, чем дополнительный осмотр после ложной тревоги.
     """
     rows = []
     for t in (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9):
@@ -106,14 +105,15 @@ def threshold_table(y_true: np.ndarray, y_prob: np.ndarray) -> pd.DataFrame:
 
 
 def save_plots(y_true: np.ndarray, y_prob: np.ndarray, threshold: float, out: Path) -> None:
-    """Save the confusion matrix and ROC curve as PNG files."""
+    """Сохраняет матрицу ошибок и ROC-кривую в файлах PNG."""
     y_pred = (y_prob >= threshold).astype(int)
 
-    fig, ax = plt.subplots(figsize=(5, 4))
+    fig, ax = plt.subplots(figsize=(6, 4))
     ConfusionMatrixDisplay.from_predictions(
-        y_true, y_pred, display_labels=["benign", "malignant"], cmap="Blues", ax=ax
+        y_true, y_pred, display_labels=["Доброкачественное\nобразование", "Меланома"], cmap="Blues", ax=ax
     )
-    ax.set_title(f"Confusion matrix (threshold = {threshold})")
+    ax.set(xlabel="Класс по прогнозу", ylabel="Истинный класс",
+           title=f"Матрица ошибок (порог {threshold})")
     fig.tight_layout()
     fig.savefig(out / "confusion_matrix.png", dpi=120)
     plt.close(fig)
@@ -122,10 +122,10 @@ def save_plots(y_true: np.ndarray, y_prob: np.ndarray, threshold: float, out: Pa
         fpr, tpr, _ = roc_curve(y_true, y_prob)
         fig, ax = plt.subplots(figsize=(5, 4))
         ax.plot(fpr, tpr, label=f"AUC = {roc_auc_score(y_true, y_prob):.3f}")
-        ax.plot([0, 1], [0, 1], "--", color="grey", label="random guess")
-        ax.set_xlabel("False positive rate (1 - specificity)")
-        ax.set_ylabel("True positive rate (sensitivity)")
-        ax.set_title("ROC curve")
+        ax.plot([0, 1], [0, 1], "--", color="grey", label="Случайный прогноз")
+        ax.set_xlabel("Доля ложных тревог (1 − специфичность)")
+        ax.set_ylabel("Чувствительность")
+        ax.set_title("ROC-кривая")
         ax.legend()
         fig.tight_layout()
         fig.savefig(out / "roc_curve.png", dpi=120)
@@ -133,19 +133,20 @@ def save_plots(y_true: np.ndarray, y_prob: np.ndarray, threshold: float, out: Pa
 
 
 # --------------------------------------------------------------------------- #
-# Main
+# Командная строка
 # --------------------------------------------------------------------------- #
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Evaluate Melanoma-003 on its dataset.")
+    parser = argparse.ArgumentParser(description="Оценка Melanoma-003 на исходном наборе данных.")
     parser.add_argument("--data-dir", type=Path, default=None,
-                        help="Local dataset folder. If omitted, download via kagglehub.")
+                        help="Папка набора данных. Без неё набор скачивается через kagglehub.")
     parser.add_argument("--split", default="test",
-                        help="Which split to evaluate: test, train, val or all (default: test).")
-    parser.add_argument("--threshold", type=float, default=config.DEFAULT_THRESHOLD)
-    parser.add_argument("--batch-size", type=int, default=32)
+                        help="Выборка: test, train, val или all (по умолчанию test).")
+    parser.add_argument("--threshold", type=float, default=config.DEFAULT_THRESHOLD,
+                        help="Порог классификации.")
+    parser.add_argument("--batch-size", type=int, default=32, help="Размер пакета изображений.")
     parser.add_argument("--limit", type=int, default=None,
-                        help="Evaluate only N random images (quick check).")
-    parser.add_argument("--out-dir", type=Path, default=config.REPORTS_DIR)
+                        help="Проверить модель на указанном числе случайных снимков.")
+    parser.add_argument("--out-dir", type=Path, default=config.REPORTS_DIR, help="Папка для отчётов.")
     return parser.parse_args()
 
 
@@ -153,30 +154,28 @@ def main() -> None:
     args = parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Locate the data ------------------------------------------------------
+    # 1. Находим набор данных.
     data_dir = args.data_dir or download_dataset()
-    print(f"Dataset folder: {data_dir}")
+    print(f"Папка набора данных: {data_dir}")
     df = scan_dataset(data_dir)
-    print("Images per split and class:\n", summarize(df), "\n")
+    print("Число изображений по выборкам и классам:\n", summarize(df), "\n")
 
-    # 2. Pick the split -------------------------------------------------------
-    # The model was trained on this dataset, so the honest number is the one
-    # on the held-out test split. Fall back to all images if no split exists.
+    # 2. Выбираем тестовую выборку для независимой оценки. Если её нет, берём весь набор.
     if args.split != "all":
         if args.split in set(df["split"]):
             df = df[df["split"] == args.split]
         else:
-            print(f"Split '{args.split}' not found - evaluating on ALL images. "
-                  "Note: these may include training images, so scores can be optimistic.")
+            print(f"Выборка '{args.split}' не найдена. Проверяем все изображения. "
+                  "Метрики могут быть завышены, если среди них есть обучающие снимки.")
     if args.limit:
         df = df.sample(n=min(args.limit, len(df)), random_state=42)
     df = df.reset_index(drop=True)
 
-    # 3. Predict --------------------------------------------------------------
+    # 3. Получаем прогнозы.
     y_true = df["label"].to_numpy()
     y_prob = run_inference(list(df["path"]), args.batch_size)
 
-    # 4. Metrics and reports --------------------------------------------------
+    # 4. Рассчитываем метрики и сохраняем отчёты.
     metrics = compute_metrics(y_true, y_prob, args.threshold)
     (args.out_dir / "metrics.json").write_text(json.dumps(metrics, indent=2, default=float))
 
@@ -188,14 +187,28 @@ def main() -> None:
     table.to_csv(args.out_dir / "threshold_table.csv", index=False)
     save_plots(y_true, y_prob, args.threshold, args.out_dir)
 
-    # 5. Console summary ------------------------------------------------------
-    print("\n=== Results ===")
-    for key in ("n_images", "accuracy", "precision", "recall_sensitivity",
-                "specificity", "f1", "roc_auc"):
+    # 5. Выводим результаты в консоль.
+    print("\n=== Результаты ===")
+    for key, caption in {
+        "n_images": "Число снимков",
+        "accuracy": "Доля верных ответов",
+        "precision": "Точность",
+        "recall_sensitivity": "Чувствительность",
+        "specificity": "Специфичность",
+        "f1": "F1",
+        "roc_auc": "ROC-AUC",
+    }.items():
         value = metrics[key]
-        print(f"{key:>20}: {value:.4f}" if isinstance(value, float) else f"{key:>20}: {value}")
-    print("\nThreshold trade-off:\n", table.to_string(index=False))
-    print(f"\nReports saved to: {args.out_dir}")
+        value_text = f"{value:.4f}" if isinstance(value, float) else (value if value is not None else "—")
+        print(f"{caption:>20}: {value_text}")
+    print("\nРезультаты при разных порогах:\n", table.rename(columns={
+        "threshold": "Порог",
+        "sensitivity": "Чувствительность",
+        "specificity": "Специфичность",
+        "missed_melanomas_fn": "Пропуски (FN)",
+        "false_alarms_fp": "Ложные тревоги (FP)",
+    }).to_string(index=False))
+    print(f"\nОтчёты сохранены в {args.out_dir}")
 
 
 if __name__ == "__main__":

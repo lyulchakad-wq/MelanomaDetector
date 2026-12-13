@@ -1,7 +1,7 @@
 """
-Unit tests that run WITHOUT downloading the model or the dataset.
+Модульные тесты, которым не нужно скачивать модель и набор данных.
 
-Run with:  pytest -q
+Запуск: pytest -q
 """
 
 import numpy as np
@@ -41,7 +41,7 @@ def test_label_and_split_inference():
 
 
 def test_scan_dataset(tmp_path):
-    # Build a tiny fake dataset: train/benign, train/malignant, test/malignant
+    # Создаём небольшой тестовый набор: train/benign, train/malignant, test/malignant.
     for split, cls in [("train", "benign"), ("train", "malignant"), ("test", "malignant")]:
         folder = tmp_path / split / cls
         folder.mkdir(parents=True)
@@ -64,6 +64,6 @@ def test_scaling_modes():
 def test_output_handling_sigmoid_softmax_invert():
     from src.model import output_to_melanoma_proba
     assert np.allclose(output_to_melanoma_proba(np.array([[0.9], [0.2]]), invert=False), [0.9, 0.2])
-    # softmax head: column 1 = malignant
+    # В выходе softmax столбец с индексом 1 соответствует меланоме.
     assert np.allclose(output_to_melanoma_proba(np.array([[0.1, 0.9], [0.7, 0.3]]), invert=False), [0.9, 0.3])
     assert np.allclose(output_to_melanoma_proba(np.array([[0.9]]), invert=True), [0.1])

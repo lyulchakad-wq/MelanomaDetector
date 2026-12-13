@@ -1,31 +1,21 @@
-# Installation guide: Python environment
+# Установка и настройка Python
 
-This guide creates an isolated Python environment for the project and installs
-all packages from the project's environment files:
+Для проекта создаётся отдельное окружение. Выберите один из способов: **venv + pip** или **conda**. Для первого способа достаточно Python.
 
-| File | Used by | Content |
-|------|---------|---------|
-| `requirements.txt` | `pip` (Option A) | list of Python packages and versions |
-| `environment.yml` | `conda` (Option B) | Python 3.11 + the packages from `requirements.txt` |
-| `.python-version` | `pyenv` (optional) | the Python version, `3.11` |
+| Файл | Инструмент | Содержимое |
+|------|------------|------------|
+| `requirements.txt` | `pip` | Пакеты Python и ограничения версий |
+| `environment.yml` | `conda` | Python 3.11 и пакеты из `requirements.txt` |
+| `.python-version` | `pyenv` (по желанию) | Версия Python 3.11 |
 
-Pick **one** option. **Option A (venv + pip)** is the simplest and needs only Python.
+## Версия Python
 
----
+**Рекомендуется Python 3.11.** Также подойдут Python 3.10 и 3.12. Для закреплённой в проекте версии TensorFlow нет сборок для Python 3.13 и новее. Ошибка `No matching distribution found for tensorflow` возможна при попытке установить зависимости на более новой версии Python. Несколько версий Python могут быть установлены одновременно.
 
-## Which Python version?
-
-**Use Python 3.11.** Python 3.10 and 3.12 also work.
-
-TensorFlow, which runs the model, supports only Python **3.9–3.12**. With
-Python 3.13 or newer, `pip install -r requirements.txt` fails with
-*"No matching distribution found for tensorflow"*. You do not need to remove
-a newer Python: several versions can be installed side by side.
-
-Check which versions you have:
+Проверьте доступные версии:
 
 ```bash
-# Windows (PowerShell or cmd)
+# Windows PowerShell или cmd
 py --list
 
 # macOS / Linux
@@ -33,51 +23,49 @@ python3 --version
 python3.11 --version
 ```
 
----
+## Способ А. venv и pip
 
-## Option A: venv + pip (recommended)
+### Шаг 1. Установите Python 3.11
 
-### Step 1. Install Python 3.11 (skip if you already have it)
+Если Python 3.11 уже установлен, перейдите к шагу 2.
 
 **Windows**
-1. Download **Python 3.11.x, Windows installer (64-bit)** from
-   <https://www.python.org/downloads/windows/>.
-2. In the installer, tick **"Add python.exe to PATH"** and
-   **"Use admin privileges when installing py.exe"**, then click *Install Now*.
-3. At the end, click **"Disable path length limit"** if the button is shown.
-   TensorFlow has very long file paths.
-4. Open a **new** PowerShell window and check the installation with `py -3.11 --version`.
 
-You can also install it from the terminal:
-`winget install Python.Python.3.11`
+1. На [сайте Python](https://www.python.org/downloads/windows/) скачайте 64-разрядный установщик Python 3.11.x.
+2. В установщике отметьте **Add python.exe to PATH** и **Use admin privileges when installing py.exe**. Нажмите **Install Now**.
+3. В конце установки нажмите **Disable path length limit**, если появится такая кнопка. Это позволит создавать длинные пути, которые встречаются в TensorFlow.
+4. Откройте новое окно PowerShell и выполните `py -3.11 --version`.
+
+Для установки из PowerShell можно выполнить `winget install Python.Python.3.11`.
 
 **macOS**
+
 ```bash
-brew install python@3.11        # with Homebrew
-# or download the macOS installer from https://www.python.org/downloads/macos/
+brew install python@3.11        # установка через Homebrew
 ```
 
+Установщик также доступен на [сайте Python](https://www.python.org/downloads/macos/).
+
 **Linux (Ubuntu/Debian)**
+
 ```bash
 sudo apt update
 sudo apt install python3.11 python3.11-venv
-# if python3.11 is not found:
-#   sudo add-apt-repository ppa:deadsnakes/ppa && sudo apt update
+# Если Python 3.11 отсутствует в репозитории Ubuntu:
+# sudo add-apt-repository ppa:deadsnakes/ppa && sudo apt update
 ```
 
-### Step 2. Open a terminal in the project folder
+### Шаг 2. Откройте терминал в корне проекта
 
 ```bash
 cd path/to/melanoma-detector
 ```
 
-On Windows you can open the folder in Explorer, then right-click and choose
-*Open in Terminal*.
+Подставьте путь к своей папке. В Windows можно открыть её в Проводнике, нажать правой кнопкой мыши и выбрать **Открыть в терминале**.
 
-### Step 3. Create the virtual environment
+### Шаг 3. Создайте виртуальное окружение
 
-This creates a `.venv` folder inside the project with its own copy of
-Python 3.11.
+Команда создаст папку `.venv` с копией интерпретатора Python 3.11.
 
 ```bash
 # Windows
@@ -87,166 +75,142 @@ py -3.11 -m venv .venv
 python3.11 -m venv .venv
 ```
 
-### Step 4. Activate the environment
+### Шаг 4. Активируйте окружение
 
-| System / shell | Command |
-|----------------|---------|
+| Система или оболочка | Команда |
+|----------------------|---------|
 | Windows PowerShell | `.venv\Scripts\Activate.ps1` |
 | Windows cmd | `.venv\Scripts\activate.bat` |
 | macOS / Linux | `source .venv/bin/activate` |
 
-After activation, the prompt starts with `(.venv)`. Every `python` and `pip`
-command now uses the environment.
+После активации в начале приглашения появится `(.venv)`. Команды `python` и `pip` будут использовать это окружение.
 
-> **PowerShell error *"running scripts is disabled on this system"*?**
-> Run this once, answer `Y`, and activate again:
-> ```powershell
-> Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
-> ```
+Если PowerShell сообщает, что выполнение сценариев отключено, выполните команду ниже, подтвердите изменение кнопкой `Y` и повторите активацию:
 
-Check that the right Python is active:
-
-```bash
-python --version      # must show Python 3.11.x
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 ```
 
-### Step 5. Install all packages from `requirements.txt`
+Проверьте версию:
+
+```bash
+python --version      # ожидается Python 3.11.x
+```
+
+### Шаг 5. Установите зависимости
 
 ```bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-This downloads about 1–2 GB, mostly TensorFlow, and takes a few minutes.
+Установка занимает несколько минут. Основную часть загрузки объёмом около 1–2 ГБ составляет TensorFlow.
 
-### Step 6. Verify the installation
+### Шаг 6. Проверьте установку
 
-Continue with [Verify the environment](#verify-the-environment) below.
+Выполните команды из раздела [Проверка окружения](#проверка-окружения).
 
----
+## Способ Б. conda, Anaconda или Miniconda
 
-## Option B: conda / Anaconda / Miniconda
+Этот вариант подойдёт, если вы уже используете Anaconda или не можете установить Python 3.11 напрямую.
 
-Use this option if you already work with Anaconda, or if you cannot install
-Python 3.11 directly.
-
-1. Install **Miniconda** if you do not have conda:
-   <https://docs.conda.io/en/latest/miniconda.html>.
-2. Open **Anaconda Prompt** on Windows, or a terminal on macOS/Linux, and go
-   to the project folder:
+1. Если conda ещё нет, установите [Miniconda](https://docs.conda.io/en/latest/miniconda.html).
+2. Откройте **Anaconda Prompt** в Windows или терминал в macOS/Linux. Перейдите в корень проекта:
    ```bash
    cd path/to/melanoma-detector
    ```
-3. Create the environment from `environment.yml`. This installs Python 3.11
-   and then all packages from `requirements.txt`.
+3. Создайте окружение. Команда установит Python 3.11 и пакеты из `requirements.txt`:
    ```bash
    conda env create -f environment.yml
    ```
-4. Activate it:
+4. Активируйте окружение:
    ```bash
    conda activate melanoma-detector
    ```
-5. Continue with [Verify the environment](#verify-the-environment).
+5. Перейдите к разделу [Проверка окружения](#проверка-окружения).
 
-Useful conda commands:
+Команды для работы с окружением:
 
 ```bash
-conda env update -f environment.yml --prune   # after requirements.txt changes
-conda deactivate                              # leave the environment
-conda env remove -n melanoma-detector         # delete the environment
+conda env update -f environment.yml --prune   # обновить после изменения requirements.txt
+conda deactivate                             # выйти из окружения
+conda env remove -n melanoma-detector        # удалить окружение
 ```
 
----
+## Проверка окружения
 
-## Verify the environment
-
-Run these commands with the environment **activated**:
+Выполните команды при активном окружении:
 
 ```bash
-# 1. Python version (must be 3.10-3.12)
+# 1. Версия Python должна быть в диапазоне 3.10–3.12.
 python --version
 
-# 2. Main libraries import correctly
+# 2. Проверьте импорт основных библиотек.
 python -c "import tensorflow as tf, keras, gradio, huggingface_hub, kagglehub; print('TensorFlow', tf.__version__, '| Keras', keras.__version__, '| Gradio', gradio.__version__)"
 
-# 3. Unit tests (no download needed, a few seconds)
+# 3. Запустите модульные тесты. Скачивать модель и данные не требуется.
 pytest -q
 
-# 4. Model download + one prediction (first run downloads the model, ~10 MB)
-python -c "from src.model import load_model; m = load_model(); print('Model OK, input', m.input_shape)"
+# 4. Проверьте загрузку модели. При первом запуске скачивается файл объёмом около 10 МБ.
+python -c "from src.model import load_model; print(load_model().input_shape)"
 ```
 
-If all four commands succeed, start the app:
+Если проверки прошли, запустите приложение:
 
 ```bash
 python app.py
 ```
 
-Then open <http://127.0.0.1:7860>.
+Откройте [http://127.0.0.1:7860](http://127.0.0.1:7860) в браузере.
 
----
+## Повторный запуск
 
-## Daily use
-
-The environment only needs to be created once. Each time you open a new
-terminal:
+Окружение создаётся один раз. В новом терминале перейдите в папку проекта и активируйте его подходящей командой.
 
 ```bash
 cd path/to/melanoma-detector
-.venv\Scripts\Activate.ps1      # Windows PowerShell  (conda: conda activate melanoma-detector)
+.venv\Scripts\Activate.ps1      # Windows PowerShell
 source .venv/bin/activate       # macOS / Linux
+conda activate melanoma-detector  # conda
 python app.py
 ```
 
-Leave the environment with `deactivate` (venv) or `conda deactivate` (conda).
+Для выхода из окружения используйте `deactivate` в venv или `conda deactivate` в conda.
 
-**Recreate from scratch** (for example after a broken install):
+Если установка повреждена, выйдите из окружения, удалите папку `.venv` и повторите шаги 3–5.
 
 ```bash
 deactivate
-# Windows
-rmdir /s /q .venv          # cmd   (PowerShell: Remove-Item -Recurse -Force .venv)
-# macOS / Linux
-rm -rf .venv
+# Windows cmd: rmdir /s /q .venv
+# Windows PowerShell: Remove-Item -Recurse -Force .venv
+# macOS / Linux: rm -rf .venv
 ```
 
-Then repeat steps 3–5.
-
-**Save exact versions** of a working setup, so your mentor gets the same
-environment:
+Чтобы другой человек мог воспроизвести ваше окружение, сохраните точные версии пакетов:
 
 ```bash
 pip freeze > requirements-lock.txt
-# others install with:  pip install -r requirements-lock.txt
+# Установка из этого списка: pip install -r requirements-lock.txt
 ```
 
----
+## VS Code и PyCharm
 
-## VS Code / PyCharm
+- **VS Code.** Нажмите `Ctrl+Shift+P`, выберите **Python: Select Interpreter** и укажите `.venv` или окружение conda `melanoma-detector`. Новые терминалы VS Code будут активировать выбранное окружение.
+- **PyCharm.** Откройте **Settings → Project → Python Interpreter → Add Interpreter → Existing** и выберите `.venv\Scripts\python.exe` под Windows или `.venv/bin/python` под macOS/Linux.
 
-- **VS Code:** press `Ctrl+Shift+P`, choose **Python: Select Interpreter**, then pick
-  `.venv` (or `melanoma-detector` for conda). New terminals in VS Code will
-  activate it automatically.
-- **PyCharm:** go to *Settings → Project → Python Interpreter → Add Interpreter →
-  Existing*, then choose `.venv\Scripts\python.exe` (Windows) or
-  `.venv/bin/python` (macOS/Linux).
+## Устранение неполадок
 
----
+| Проблема | Решение |
+|----------|---------|
+| `No matching distribution found for tensorflow` | Проверьте версию и разрядность интерпретатора. Создайте окружение заново на 64-разрядном Python 3.11 |
+| Команда `py` не найдена в Windows | Переустановите Python с отмеченным пунктом `py launcher` или используйте полный путь, например `C:\Users\<имя>\AppData\Local\Programs\Python\Python311\python.exe -m venv .venv` |
+| Команда `python` открывает Microsoft Store | В Windows перейдите в **Параметры → Приложения → Дополнительные параметры приложений → Псевдонимы выполнения приложений** и отключите псевдонимы `python.exe` и `python3.exe` |
+| `OSError: [Errno 2] No such file or directory` при очень длинном пути | Включите поддержку длинных путей в Windows. Повторно запустите установщик Python и выберите **Modify → Disable path length limit** либо задайте `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem\LongPathsEnabled = 1` в реестре. Затем повторите установку |
+| `ImportError: DLL load failed` при импорте TensorFlow в Windows | Установите [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) |
+| `ModuleNotFoundError` после установки пакетов | Активируйте окружение. Проверьте, что приглашение начинается с `(.venv)` и `python --version` показывает нужную версию |
+| `ModuleNotFoundError: No module named 'src'` | Выполняйте команды из корневой папки проекта |
+| `externally-managed-environment` в Linux/macOS | Активируйте `.venv` перед установкой зависимостей |
+| `ValueError` при загрузке файла `.keras` | Если установлена Keras 2, выполните `pip install -U "keras>=3" "tensorflow>=2.16,<2.20"` |
+| Медленный первый запуск | Приложение скачивает модель и импортирует TensorFlow. Повторные запуски обычно быстрее |
 
-## Troubleshooting
-
-| Problem | Cause / fix |
-|---------|-------------|
-| `No matching distribution found for tensorflow` | Wrong Python version (3.13+ or 32-bit). Recreate the env with Python 3.11 64-bit. |
-| `py` is not recognized (Windows) | Python was installed without the launcher. Reinstall and tick *py launcher*, or use the full path, e.g. `C:\Users\<you>\AppData\Local\Programs\Python\Python311\python.exe -m venv .venv`. |
-| `python` opens the Microsoft Store (Windows) | *Settings → Apps → Advanced app settings → App execution aliases* → turn off the `python.exe` / `python3.exe` aliases. |
-| `OSError: [Errno 2] No such file or directory` with a very long path during install (Windows) | Enable long paths: rerun the Python installer → *Modify* → *Disable path length limit*, or set registry `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem\LongPathsEnabled = 1`, then reinstall. |
-| `ImportError: DLL load failed` when importing TensorFlow (Windows) | Install the **Microsoft Visual C++ Redistributable (x64)**: <https://aka.ms/vs/17/release/vc_redist.x64.exe>. |
-| `ModuleNotFoundError` although packages are installed | The environment is not active. Check that the prompt shows `(.venv)` and that `python --version` shows 3.11. |
-| `ModuleNotFoundError: No module named 'src'` | Run commands from the project root folder, not from inside `src/`. |
-| `externally-managed-environment` error (Linux/macOS) | You are using the system Python. Activate `.venv` first. |
-| `ValueError` when loading the `.keras` model | Old Keras 2 installed. Run `pip install -U "keras>=3" "tensorflow>=2.16"`. |
-| Slow first start | The first run downloads the model and imports TensorFlow. Later starts are faster. |
-
-TensorFlow on native Windows runs on the **CPU only**. That is fine for this
-project, because MobileNetV2 predicts one image in well under a second.
+Закреплённые в проекте версии TensorFlow работают на обычном процессоре в Windows без WSL. Для классификации одного снимка этого достаточно.

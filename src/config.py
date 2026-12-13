@@ -1,71 +1,69 @@
 """
-Central configuration for the Melanoma Detector project.
+Общие настройки проекта «Оценка риска меланомы».
 
-All "magic values" (model id, image size, threshold, dataset id, paths) live
-here so that the rest of the code never hard-codes them. Change a value once
-and every script (app, CLI, evaluation) picks it up.
+Приложение, командная утилита и сценарий оценки используют одни и те же
+идентификаторы модели и набора данных, размер изображения, порог и пути.
 """
 
 from pathlib import Path
 
 # --------------------------------------------------------------------------- #
-# Pre-trained model (Hugging Face Hub)
+# Предобученная модель (Hugging Face Hub)
 # --------------------------------------------------------------------------- #
-# Model card: https://huggingface.co/lizardwine/Melanoma-003
+# Карточка модели: https://huggingface.co/lizardwine/Melanoma-003
 HF_REPO_ID = "lizardwine/Melanoma-003"
 HF_MODEL_FILENAME = "Melanoma-003.keras"
 
-# The model is a MobileNetV2-based binary classifier that expects
-# 224 x 224 RGB images with pixel values scaled to the range [0, 1].
+# Бинарный классификатор на основе MobileNetV2 принимает RGB-изображения
+# размером 224 × 224. Способ нормализации указан ниже.
 IMAGE_SIZE = (224, 224)
 
-# The model outputs one sigmoid probability: 0 = benign, 1 = melanoma.
-# 0.5 is the threshold used on the model card. In a screening context it is
-# often lowered (e.g. 0.3) to miss fewer melanomas at the cost of more
-# false alarms - see docs/solution.md.
+# На выходе сигмоиды одно число: чем ближе к 1, тем выше оценка вероятности меланомы.
+# В карточке модели указан порог 0,5. При его снижении, например до 0,3,
+# модель пропускает меньше меланом и чаще выдаёт ложную тревогу. См. docs/solution.md.
 DEFAULT_THRESHOLD = 0.5
 
-CLASS_NAMES = {0: "Benign (not melanoma)", 1: "Malignant (melanoma)"}
+CLASS_NAMES = {0: "Доброкачественное образование", 1: "Меланома"}
 
 # --------------------------------------------------------------------------- #
-# Preprocessing settings
+# Настройки предобработки
 # --------------------------------------------------------------------------- #
-# The model card says "divide by 255", but model cards are sometimes wrong
-# (e.g. the model may already contain its own Rescaling layer). Run
+# В карточке модели рекомендуют делить значения пикселей на 255.
+# У некоторых моделей уже есть слой Rescaling. Выполните команду
 #     python -m src.diagnose
-# to test all variants on real dataset images and put the best one here.
+# чтобы сравнить варианты на изображениях набора данных и выбрать лучший.
 #
-# PIXEL_SCALING options:
-#   "0_1"       pixels / 255                 -> [0, 1]   (model card)
-#   "0_255"     raw pixels                   -> [0, 255] (model rescales itself)
-#   "-1_1"      pixels / 127.5 - 1           -> [-1, 1]  (MobileNetV2 default)
-#   "imagenet"  (pixels/255 - mean) / std    (torchvision-style)
-# Result of src.diagnose on the Kaggle dataset (270 images): "imagenet" gave
-# ROC-AUC 0.987 and 91% accuracy at threshold 0.5, while the model card's
-# "0_1" gave AUC 0.975 but only 62% accuracy (most melanomas scored < 0.5).
+# Варианты PIXEL_SCALING:
+#   "0_1"       пиксели / 255                → [0, 1]   (по карточке модели)
+#   "0_255"     исходные значения            → [0, 255] (для моделей со своим масштабированием)
+#   "-1_1"      пиксели / 127,5 − 1          → [-1, 1]  (по умолчанию в MobileNetV2)
+#   "imagenet"  (пиксели / 255 − среднее) / стандартное отклонение (как в torchvision)
+# На наборе Kaggle (270 изображений) вариант "imagenet" дал ROC-AUC 0,987
+# и 91 % верных ответов при пороге 0,5. Для "0_1" получились ROC-AUC 0,975
+# и 62 % верных ответов. Оценка большинства меланом была ниже 0,5.
 PIXEL_SCALING = "imagenet"
 
-# "nearest" matches keras.utils.load_img defaults; "bilinear" matches
-# tf.image.resize / image_dataset_from_directory defaults.
+# В keras.utils.load_img по умолчанию используется "nearest",
+# а в tf.image.resize и image_dataset_from_directory — "bilinear".
 RESIZE_INTERPOLATION = "nearest"
 
-# Set to True only if src.diagnose shows ROC-AUC < 0.5, i.e. the model's
-# output means P(benign) instead of P(melanoma).
+# Установите True, если src.diagnose показывает ROC-AUC < 0,5. Это указывает,
+# что выход модели соответствует вероятности доброкачественного класса.
 INVERT_OUTPUT = False
 
 # --------------------------------------------------------------------------- #
-# Native dataset (the one the model was trained on)
+# Набор данных, на котором обучалась модель
 # --------------------------------------------------------------------------- #
 # https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset
 KAGGLE_DATASET_ID = "shashanks1202/skin-cancer-dataset"
 
-# Folder-name keywords used to infer the label of each image.
+# Ключевые слова в именах папок, по которым определяется класс изображения.
 MALIGNANT_KEYWORDS = ("malignant", "melanoma")
 BENIGN_KEYWORDS = ("benign",)
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp"}
 
 # --------------------------------------------------------------------------- #
-# Project paths
+# Пути проекта
 # --------------------------------------------------------------------------- #
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 REPORTS_DIR = PROJECT_ROOT / "reports"

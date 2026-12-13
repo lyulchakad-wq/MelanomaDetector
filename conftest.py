@@ -1,1 +1,1 @@
-# Makes the project root importable for pytest (so "from src import ..." works).
+# Добавляет корень проекта в пути поиска pytest, чтобы работал импорт из src.

@@ -1,1 +1,1 @@
-"""Melanoma Detector - student project built on lizardwine/Melanoma-003."""
+"""Учебный проект «Оценка риска меланомы» на основе lizardwine/Melanoma-003."""

@@ -1,11 +1,11 @@
-# Conda environment for the Melanoma Detector project.
+# Окружение conda для проекта «Оценка риска меланомы».
 #
-# Create:    conda env create -f environment.yml
-# Activate:  conda activate melanoma-detector
-# Update:    conda env update -f environment.yml --prune
-# Remove:    conda env remove -n melanoma-detector
+# Создание:   conda env create -f environment.yml
+# Активация:  conda activate melanoma-detector
+# Обновление: conda env update -f environment.yml --prune
+# Удаление:   conda env remove -n melanoma-detector
 #
-# Python 3.11 is used because TensorFlow 2.16-2.19 supports Python 3.9-3.12 only.
+# Используем Python 3.11. TensorFlow 2.16–2.19 поддерживает Python 3.9–3.12.
 name: melanoma-detector
 channels:
   - conda-forge
@@ -13,6 +13,5 @@ dependencies:
   - python=3.11
   - pip
   - pip:
-      # all Python packages are installed from requirements.txt,
-      # so the venv setup and the conda setup always stay identical
+      # Пакеты для venv и conda устанавливаются из одного файла requirements.txt.
       - -r requirements.txt
