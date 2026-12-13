@@ -74,6 +74,8 @@ def load_sample(data_dir: Path | None, split: str, per_class: int) -> pd.DataFra
     print("\nImages per split and class:\n", summarize(df))
     if split != "all" and split in set(df["split"]):
         df = df[df["split"] == split]
+    else:
+        split = "all (dataset has no such split)"
     parts = [
         df[df["label"] == c].sample(min(per_class, (df["label"] == c).sum()), random_state=0)
         for c in (0, 1)

@@ -40,7 +40,10 @@ CLASS_NAMES = {0: "Benign (not melanoma)", 1: "Malignant (melanoma)"}
 #   "0_255"     raw pixels                   -> [0, 255] (model rescales itself)
 #   "-1_1"      pixels / 127.5 - 1           -> [-1, 1]  (MobileNetV2 default)
 #   "imagenet"  (pixels/255 - mean) / std    (torchvision-style)
-PIXEL_SCALING = "0_1"
+# Result of src.diagnose on the Kaggle dataset (270 images): "imagenet" gave
+# ROC-AUC 0.987 and 91% accuracy at threshold 0.5, while the model card's
+# "0_1" gave AUC 0.975 but only 62% accuracy (most melanomas scored < 0.5).
+PIXEL_SCALING = "imagenet"
 
 # "nearest" matches keras.utils.load_img defaults; "bilinear" matches
 # tf.image.resize / image_dataset_from_directory defaults.
