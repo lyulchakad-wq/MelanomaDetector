@@ -70,11 +70,13 @@ photo ─► RGB ─► resize 224×224 ─► /255 ─► MobileNetV2 (Melanoma
 ```
 melanoma-detector/
 ├── app.py                  # Gradio web prototype (browser upload → result)
-├── requirements.txt        # Python dependencies
+├── requirements.txt        # Python dependencies (pip)
+├── environment.yml         # conda environment (Python 3.11 + requirements.txt)
 ├── README.md               # this file
 ├── LICENSE
 ├── docs/
-│   └── solution.md         # detailed description of the solution
+│   ├── solution.md         # detailed description of the solution
+│   └── INSTALL.md          # step-by-step environment setup
 ├── notebooks/
 │   └── Melanoma_Detector_Colab.ipynb   # full check of the solution in Google Colab
 ├── src/
@@ -100,17 +102,29 @@ dataset. No GPU is required.
 git clone https://github.com/<your-username>/melanoma-detector.git
 cd melanoma-detector
 
-# 2. Create and activate a virtual environment
-python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# macOS / Linux:
-source .venv/bin/activate
+# 2. Create a virtual environment with Python 3.11
+py -3.11 -m venv .venv            # Windows
+python3.11 -m venv .venv          # macOS / Linux
 
-# 3. Install dependencies
-pip install --upgrade pip
+# 3. Activate it
+.venv\Scripts\Activate.ps1        # Windows PowerShell
+source .venv/bin/activate         # macOS / Linux
+
+# 4. Install all packages from requirements.txt
+python -m pip install --upgrade pip
 pip install -r requirements.txt
+
+# 5. Check
+python --version                  # must be 3.10-3.12
+pytest -q
 ```
+
+Conda users can run `conda env create -f environment.yml`, then
+`conda activate melanoma-detector`. This installs the same `requirements.txt`.
+
+📘 **Full step-by-step guide:** [`docs/INSTALL.md`](docs/INSTALL.md). It covers
+installing Python 3.11 on Windows, macOS and Linux, venv and conda,
+verification, VS Code and PyCharm setup, and fixes for common install errors.
 
 ## Usage
 
