@@ -1,0 +1,277 @@
+# 🩺 Melanoma Detector
+
+A student project that turns the pre-trained Hugging Face model
+[`lizardwine/Melanoma-003`](https://huggingface.co/lizardwine/Melanoma-003)
+into a working prototype. You upload a photo of a skin lesion in the browser
+and get the probability that it is a melanoma. You also get a suggested next
+step.
+
+The project also measures the model's quality on the dataset it was trained
+on, the Kaggle
+[Skin Cancer Dataset](https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset).
+
+> ⚠️ **Educational prototype, not a medical device.** The output must not be
+> used for diagnosis. Always consult a dermatologist.
+
+---
+
+## Contents
+
+- [Business problem](#business-problem)
+- [How it works](#how-it-works)
+- [Project structure](#project-structure)
+- [Installation](#installation)
+- [Usage](#usage)
+  - [1. Web prototype (Gradio)](#1-web-prototype-gradio)
+  - [2. Command-line prediction](#2-command-line-prediction)
+  - [3. Evaluation on the native dataset](#3-evaluation-on-the-native-dataset)
+  - [4. Tests](#4-tests)
+- [Dataset](#dataset)
+- [Model](#model)
+- [Results](#results)
+- [Limitations](#limitations)
+- [Troubleshooting](#troubleshooting)
+- [License and credits](#license-and-credits)
+
+---
+
+## Business problem
+
+Melanoma can usually be cured when it is caught early, but dermatologist
+appointments are scarce. People also rarely know which mole is worth a visit.
+This tool gives a quick first estimate: **suspicious, see a doctor** or
+**low risk, keep observing**. It can help general practitioners, clinics that
+need to prioritise a waiting list, and tele-medicine services.
+
+A missed melanoma is far more costly than a false alarm. For that reason the
+prototype has an adjustable decision threshold, and the evaluation reports
+**sensitivity** and a **threshold trade-off table** in addition to accuracy.
+
+The full solution description is in [`docs/solution.md`](docs/solution.md).
+
+## How it works
+
+```
+photo ─► RGB ─► resize 224×224 ─► /255 ─► MobileNetV2 (Melanoma-003) ─► P(melanoma)
+                                                                          │
+                                                       threshold (default 0.5)
+                                                                          ▼
+                                                   🔴 suspicious / 🟡 borderline / 🟢 low risk
+```
+
+1. The model file `Melanoma-003.keras` is downloaded from the Hugging Face
+   Hub on the first run and cached locally.
+2. Each image is preprocessed exactly as described on the model card.
+3. The model returns one probability. The threshold turns it into a class.
+
+## Project structure
+
+```
+melanoma-detector/
+├── app.py                  # Gradio web prototype (browser upload → result)
+├── requirements.txt        # Python dependencies
+├── README.md               # this file
+├── LICENSE
+├── docs/
+│   └── solution.md         # detailed description of the solution
+├── src/
+│   ├── config.py           # all settings in one place
+│   ├── model.py            # model loading, preprocessing, inference
+│   ├── data.py             # Kaggle dataset download and scanning
+│   ├── evaluate.py         # metrics + plots on the native dataset
+│   └── predict.py          # CLI prediction for images/folders
+├── tests/
+│   └── test_preprocessing.py
+├── examples/               # put demo images here (shown in the web app)
+└── reports/                # evaluation outputs are written here
+```
+
+## Installation
+
+Requirements: **Python 3.10–3.12** (TensorFlow does not support newer
+versions yet). About 2 GB of disk space is needed for TensorFlow and the
+dataset. No GPU is required.
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/<your-username>/melanoma-detector.git
+cd melanoma-detector
+
+# 2. Create and activate a virtual environment
+python -m venv .venv
+# Windows:
+.venv\Scripts\activate
+# macOS / Linux:
+source .venv/bin/activate
+
+# 3. Install dependencies
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+## Usage
+
+All commands are run from the project root folder.
+
+### 1. Web prototype (Gradio)
+
+```bash
+python app.py
+```
+
+Open **http://127.0.0.1:7860** in your browser, then:
+
+1. Upload a lesion photo by dragging a file, using the webcam or pasting from
+   the clipboard.
+2. Optionally move the **Decision threshold** slider. A lower value catches
+   more melanomas but raises more false alarms.
+3. Click **Analyse**.
+
+You will see the class probabilities and a colour-coded recommendation.
+
+Useful options:
+
+```bash
+python app.py --share        # temporary public link, e.g. for a demo
+python app.py --port 8080    # different port
+```
+
+**Tip:** copy a few images from the dataset into `examples/` (for example
+`benign_1.jpg` and `malignant_1.jpg`). They will appear as clickable examples
+under the upload box.
+
+### 2. Command-line prediction
+
+```bash
+python -m src.predict path/to/lesion.jpg
+python -m src.predict path/to/folder --threshold 0.3
+```
+
+Example output:
+
+```
+file                                      P(melanoma)  prediction
+malignant_1.jpg                                 0.973  Malignant (melanoma)
+benign_1.jpg                                    0.041  Benign (not melanoma)
+```
+
+(The numbers above only show the format. Your values will differ.)
+
+### 3. Evaluation on the native dataset
+
+```bash
+# downloads the Kaggle dataset automatically (cached after the first run)
+python -m src.evaluate
+
+# quick check on 200 random images
+python -m src.evaluate --limit 200
+
+# use a dataset folder you downloaded and unzipped yourself
+python -m src.evaluate --data-dir data/skin-cancer-dataset
+
+# evaluate every image, or use another threshold
+python -m src.evaluate --split all --threshold 0.3
+```
+
+Results are written to `reports/`:
+
+| File | Content |
+|------|---------|
+| `metrics.json` | accuracy, precision, sensitivity, specificity, F1, ROC-AUC, confusion matrix |
+| `threshold_table.csv` | missed melanomas vs. false alarms for thresholds 0.1–0.9 |
+| `confusion_matrix.png` | confusion matrix plot |
+| `roc_curve.png` | ROC curve |
+| `predictions.csv` | probability for every image (for error analysis) |
+
+### 4. Tests
+
+```bash
+pytest -q
+```
+
+The tests check preprocessing and dataset scanning. They do **not** download
+the model or the dataset, so they run in seconds.
+
+## Dataset
+
+**Skin Cancer Dataset** by shashanks1202 on Kaggle:
+<https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset>.
+It contains images in two classes: *benign* and *malignant*.
+
+`src/data.py` does not assume one fixed folder layout. It reads the class
+from folder names containing `benign` / `malignant` and the split from
+folders named `train` / `test` / `val`.
+
+**Automatic download:** `kagglehub` downloads public datasets without setup.
+If it asks for authentication:
+
+1. Log in to Kaggle → *Settings* → *API* → **Create New Token**. This
+   downloads `kaggle.json`.
+2. Put the file in `~/.kaggle/kaggle.json` (Windows:
+   `C:\Users\<you>\.kaggle\kaggle.json`).
+
+**Manual download:** download the ZIP from the Kaggle page, unzip it into
+`data/skin-cancer-dataset/` and pass `--data-dir data/skin-cancer-dataset`.
+
+## Model
+
+| Property | Value |
+|----------|-------|
+| Hub id | `lizardwine/Melanoma-003` |
+| File | `Melanoma-003.keras` (Keras 3 / TensorFlow) |
+| Base | MobileNetV2 (`google/mobilenet_v2_1.0_224`), transfer learning |
+| Input | 224 × 224 × 3, values in [0, 1] |
+| Output | sigmoid, P(melanoma); 0 = benign, 1 = malignant |
+| Training | 50 epochs on the head + 5 epochs fine-tuning, Adam, lr 1e-5 |
+| Reported accuracy | ~99 % (model card; no other metrics given) |
+| License | Apache-2.0 |
+
+## Results
+
+After running `python -m src.evaluate`, copy your numbers here:
+
+| Metric (test split, threshold 0.5) | Value |
+|------------------------------------|-------|
+| Accuracy | … |
+| Sensitivity (recall, malignant) | … |
+| Specificity | … |
+| ROC-AUC | … |
+
+You can add the plots to this README:
+
+```markdown
+![Confusion matrix](reports/confusion_matrix.png)
+![ROC curve](reports/roc_curve.png)
+```
+
+## Limitations
+
+- Not clinically validated and not approved as a medical device.
+- The model was trained on one public dataset. Photos from phones, under
+  different lighting, or of different skin tones may give worse results.
+- The model only answers melanoma vs. not melanoma. It does not detect other
+  skin cancers separately.
+- Blurry or low-resolution images reduce reliability.
+
+See [`docs/solution.md`](docs/solution.md#7-possible-improvements) for ideas
+on how to improve the project.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---------|-----|
+| `pip install tensorflow` fails | Use Python 3.10–3.12. Check with `python --version` |
+| `ValueError` when loading the `.keras` file | Update to Keras 3: `pip install -U "keras>=3" "tensorflow>=2.16"` |
+| Kaggle download asks for credentials | Set up `kaggle.json` (see [Dataset](#dataset)) or download manually |
+| `No labelled images found` | Point `--data-dir` to the folder that contains the `benign`/`malignant` folders |
+| Port 7860 already in use | `python app.py --port 8080` |
+
+## License and credits
+
+- Project code: MIT License (see `LICENSE`).
+- Pre-trained model: [lizardwine/Melanoma-003](https://huggingface.co/lizardwine/Melanoma-003),
+  Apache-2.0.
+- Dataset: [Skin Cancer Dataset](https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset)
+  by shashanks1202 on Kaggle. Check the dataset page for its license terms.
+- Built with [Gradio](https://gradio.app), [Keras](https://keras.io) and
+  [Hugging Face Hub](https://huggingface.co).

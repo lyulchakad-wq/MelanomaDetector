@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+.gradio/
+flagged/
+
+# Data and generated reports are not committed
+data/
+reports/*
+!reports/.gitkeep
+*.keras
+*.h5
+
+# Kaggle credentials - never commit
+kaggle.json
+.env
