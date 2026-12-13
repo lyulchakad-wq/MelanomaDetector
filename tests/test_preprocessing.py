@@ -14,7 +14,7 @@ from src.model import preprocess_batch, preprocess_image
 
 def test_preprocess_shape_and_range():
     img = Image.new("RGB", (640, 480), color=(255, 128, 0))
-    x = preprocess_image(img)
+    x = preprocess_image(img, scaling="0_1")
     assert x.shape == (*config.IMAGE_SIZE, 3)
     assert x.dtype == np.float32
     assert 0.0 <= x.min() and x.max() <= 1.0
