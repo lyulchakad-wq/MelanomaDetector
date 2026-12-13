@@ -51,3 +51,19 @@ def test_scan_dataset(tmp_path):
     assert len(df) == 3
     assert set(df["split"]) == {"train", "test"}
     assert df["label"].sum() == 2
+
+
+def test_scaling_modes():
+    from src.model import scale_pixels
+    a = np.full((2, 2, 3), 255.0, dtype=np.float32)
+    assert np.allclose(scale_pixels(a, "0_1"), 1.0)
+    assert np.allclose(scale_pixels(a, "0_255"), 255.0)
+    assert np.allclose(scale_pixels(a, "-1_1"), 1.0)
+
+
+def test_output_handling_sigmoid_softmax_invert():
+    from src.model import output_to_melanoma_proba
+    assert np.allclose(output_to_melanoma_proba(np.array([[0.9], [0.2]]), invert=False), [0.9, 0.2])
+    # softmax head: column 1 = malignant
+    assert np.allclose(output_to_melanoma_proba(np.array([[0.1, 0.9], [0.7, 0.3]]), invert=False), [0.9, 0.3])
+    assert np.allclose(output_to_melanoma_proba(np.array([[0.9]]), invert=True), [0.1])

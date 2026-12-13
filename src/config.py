@@ -28,6 +28,29 @@ DEFAULT_THRESHOLD = 0.5
 CLASS_NAMES = {0: "Benign (not melanoma)", 1: "Malignant (melanoma)"}
 
 # --------------------------------------------------------------------------- #
+# Preprocessing settings
+# --------------------------------------------------------------------------- #
+# The model card says "divide by 255", but model cards are sometimes wrong
+# (e.g. the model may already contain its own Rescaling layer). Run
+#     python -m src.diagnose
+# to test all variants on real dataset images and put the best one here.
+#
+# PIXEL_SCALING options:
+#   "0_1"       pixels / 255                 -> [0, 1]   (model card)
+#   "0_255"     raw pixels                   -> [0, 255] (model rescales itself)
+#   "-1_1"      pixels / 127.5 - 1           -> [-1, 1]  (MobileNetV2 default)
+#   "imagenet"  (pixels/255 - mean) / std    (torchvision-style)
+PIXEL_SCALING = "0_1"
+
+# "nearest" matches keras.utils.load_img defaults; "bilinear" matches
+# tf.image.resize / image_dataset_from_directory defaults.
+RESIZE_INTERPOLATION = "nearest"
+
+# Set to True only if src.diagnose shows ROC-AUC < 0.5, i.e. the model's
+# output means P(benign) instead of P(melanoma).
+INVERT_OUTPUT = False
+
+# --------------------------------------------------------------------------- #
 # Native dataset (the one the model was trained on)
 # --------------------------------------------------------------------------- #
 # https://www.kaggle.com/datasets/shashanks1202/skin-cancer-dataset

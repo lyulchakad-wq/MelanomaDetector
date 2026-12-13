@@ -25,6 +25,7 @@ on, the Kaggle
   - [1. Web prototype (Gradio)](#1-web-prototype-gradio)
   - [2. Command-line prediction](#2-command-line-prediction)
   - [3. Evaluation on the native dataset](#3-evaluation-on-the-native-dataset)
+  - [3b. Diagnose bad predictions](#3b-diagnose-bad-predictions-preprocessing-check)
   - [4. Google Colab notebook](#4-google-colab-notebook)
   - [5. Tests](#5-tests)
 - [Dataset](#dataset)
@@ -84,6 +85,7 @@ melanoma-detector/
 │   ├── model.py            # model loading, preprocessing, inference
 │   ├── data.py             # Kaggle dataset download and scanning
 │   ├── evaluate.py         # metrics + plots on the native dataset
+│   ├── diagnose.py         # finds the correct preprocessing if results look wrong
 │   └── predict.py          # CLI prediction for images/folders
 ├── tests/
 │   └── test_preprocessing.py
@@ -200,6 +202,21 @@ Results are written to `reports/`:
 | `roc_curve.png` | ROC curve |
 | `predictions.csv` | probability for every image (for error analysis) |
 
+### 3b. Diagnose bad predictions (preprocessing check)
+
+If predictions look wrong, even on training images, the input is almost
+certainly prepared differently from how the model was trained. Run:
+
+```bash
+python -m src.diagnose
+```
+
+The script shows where the model file is, the model's first and last layers,
+and a table that compares pixel scaling (`0_1`, `0_255`, `-1_1`, `imagenet`)
+and resize method on 100 dataset images. At the end it prints the values to
+set in `src/config.py` (`PIXEL_SCALING`, `RESIZE_INTERPOLATION`,
+`INVERT_OUTPUT`). The app, CLI and evaluation all read these settings.
+
 ### 4. Google Colab notebook
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/<your-username>/melanoma-detector/blob/main/notebooks/Melanoma_Detector_Colab.ipynb)
@@ -262,6 +279,7 @@ If it asks for authentication:
 | Training | 50 epochs on the head + 5 epochs fine-tuning, Adam, lr 1e-5 |
 | Reported accuracy | ~99 % (model card; no other metrics given) |
 | License | Apache-2.0 |
+| Local copy | downloaded on first run to the Hugging Face cache: `~/.cache/huggingface/hub/models--lizardwine--Melanoma-003/` (Windows: `C:\Users\<you>\.cache\huggingface\hub\...`) |
 
 ## Results
 
