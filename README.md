@@ -25,7 +25,8 @@ on, the Kaggle
   - [1. Web prototype (Gradio)](#1-web-prototype-gradio)
   - [2. Command-line prediction](#2-command-line-prediction)
   - [3. Evaluation on the native dataset](#3-evaluation-on-the-native-dataset)
-  - [4. Tests](#4-tests)
+  - [4. Google Colab notebook](#4-google-colab-notebook)
+  - [5. Tests](#5-tests)
 - [Dataset](#dataset)
 - [Model](#model)
 - [Results](#results)
@@ -74,6 +75,8 @@ melanoma-detector/
 ├── LICENSE
 ├── docs/
 │   └── solution.md         # detailed description of the solution
+├── notebooks/
+│   └── Melanoma_Detector_Colab.ipynb   # full check of the solution in Google Colab
 ├── src/
 │   ├── config.py           # all settings in one place
 │   ├── model.py            # model loading, preprocessing, inference
@@ -183,7 +186,27 @@ Results are written to `reports/`:
 | `roc_curve.png` | ROC curve |
 | `predictions.csv` | probability for every image (for error analysis) |
 
-### 4. Tests
+### 4. Google Colab notebook
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/<your-username>/melanoma-detector/blob/main/notebooks/Melanoma_Detector_Colab.ipynb)
+
+[`notebooks/Melanoma_Detector_Colab.ipynb`](notebooks/Melanoma_Detector_Colab.ipynb)
+checks the whole solution in Colab, with nothing to install locally:
+
+1. loads the model with `keras.saving.load_model("hf://lizardwine/Melanoma-003")`,
+   the same way as the Colab button on the Hugging Face model page,
+2. downloads the Kaggle dataset and predicts on sample test images,
+3. lets you upload your own pictures and test them,
+4. evaluates the model: metrics, confusion matrix, ROC curve, threshold
+   table and misclassified examples,
+5. starts the Gradio app inside Colab and creates a public `gradio.live` link.
+
+To open it, click the badge after pushing the repo to GitHub. Replace
+`<your-username>` in the link first. You can also go to
+[colab.research.google.com](https://colab.research.google.com) → *File → Upload notebook*.
+Then choose *Runtime → Run all*. A CPU runtime is enough.
+
+### 5. Tests
 
 ```bash
 pytest -q
